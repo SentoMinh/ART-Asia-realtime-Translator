@@ -136,10 +136,14 @@ class ModelQueue:
                 self._states[model] = STATE_READY
                 return False
             if model in self._active_workers:
+                _worker, stop_event = self._active_workers[model]
+                if not stop_event.is_set():
+                    return True
+                # The old worker is winding down after stop(); queue the model so _pump restarts it.
+            if model in self._queue and model not in self._active_workers:
                 return True
-            if model in self._queue:
-                return True
-            self._queue.append(model)
+            if model not in self._queue:
+                self._queue.append(model)
             self._states[model] = STATE_QUEUED
             self._errors.pop(model, None)
             self.save_locked()
@@ -173,7 +177,7 @@ class ModelQueue:
     def check_queue_room(self) -> str:
         """Calculate total required disk space for all currently queued models against free disk."""
         with self._lock:
-            models = [m for m in self._queue] + list(self._active_workers.keys())
+            models = [m for m in [*self._queue, *self._active_workers] if m in local_model.MODELS]
         if not models:
             return ""
         try:
@@ -181,7 +185,7 @@ class ModelQueue:
             waiting.mkdir(parents=True, exist_ok=True)
             need = 0
             for model in models:
-                todo = [part for part in local_model.parts(model) if not local_model._has(part, self.root)]
+                todo = [part for part in local_model.payload(model) if not local_model._has(part, self.root)]
                 m_waiting = waiting if model == "large-v3-turbo" else waiting / model
                 for part in todo:
                     try:
@@ -193,7 +197,7 @@ class ModelQueue:
             if free < need:
                 drive = waiting.drive or str(waiting)
                 return f"Not enough free space on {drive}: {local_model.gb(need)} needed for queue, {local_model.gb(free)} free"
-        except OSError:
+        except (OSError, KeyError):
             pass
         return ""
 
@@ -265,6 +269,8 @@ class ModelQueue:
         with self._lock:
             to_resume: list[str] = []
             for model, st in list(self._states.items()):
+                if model in local_model.REMOVED_MODELS:
+                    continue
                 if self._is_ready(model):
                     self._states[model] = STATE_READY
                     if model in self._queue:
@@ -302,9 +308,10 @@ class ModelQueue:
             try:
                 if self._file().is_file():
                     data = json.loads(self._file().read_text(encoding="utf-8"))
-                    self._queue = list(data.get("queue", []))
-                    self._states = dict(data.get("states", {}))
-                    self._errors = dict(data.get("errors", {}))
+                    removed = local_model.REMOVED_MODELS
+                    self._queue = [m for m in data.get("queue", []) if m not in removed]
+                    self._states = {m: s for m, s in dict(data.get("states", {})).items() if m not in removed}
+                    self._errors = {m: e for m, e in dict(data.get("errors", {})).items() if m not in removed}
             except (OSError, ValueError):
                 log.exception("Could not load model queue state")
 

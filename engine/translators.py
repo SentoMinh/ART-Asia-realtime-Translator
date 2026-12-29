@@ -16,10 +16,11 @@ import time
 import threading
 from collections import OrderedDict
 
-from vrc.translate import TranslateError, chat_messages
+from vrc.translate import (TARGET_NAMES, TranslateError, chat_messages, is_chat_response,
+                           vietnamese_answer_problem)
 
 from . import services
-from .stt import guess_language, mostly_chinese
+from .stt import guess_language, mostly_chinese, target_script_problem
 
 COOL_OFF_S = 60           # a translator that failed is skipped this long...
 LIMIT_COOL_OFF_S = 600    # ...and this long when it said its limit is reached
@@ -84,6 +85,32 @@ class ServiceTranslator:
             error = TranslateError(f"{self.model} answered in Chinese instead of translating")
             error.wait = 0
             raise error
+        if not direct:
+            if is_chat_response(text_out):
+                error = TranslateError(f"{self.model} answered with commentary instead of translating")
+                error.wait = 0
+                raise error
+            if target == "vi":
+                problem = vietnamese_answer_problem(text_out, target,
+                                                    likely_source or guess_language(text))
+                if problem:
+                    error = TranslateError(
+                        f"{self.model} returned {problem} instead of translating into Vietnamese")
+                    error.wait = 0
+                    raise error
+        problem = target_script_problem(text_out, target, likely_source or guess_language(text))
+        if problem:
+            if target == "vi":
+                error = TranslateError(
+                    f"{self.model} returned {problem} instead of translating into Vietnamese")
+            elif problem == "the model did not use the requested language":
+                error = TranslateError(f"{self.model} {problem}")
+            else:
+                where = TARGET_NAMES.get(target, target)
+                error = TranslateError(
+                    f"{self.model} returned {problem} instead of translating into {where}")
+            error.wait = 0
+            raise error
         return " ".join(text_out.split())
 
 
@@ -126,17 +153,9 @@ class Chain:
                         self._errors[name] = str(error)
                         self._skip_until[name] = until
                 continue
-            with self._state_lock:
-                # Another in-flight language may have hit a limit. Keep its cooldown/error.
-                if self._clock() >= self._skip_until.get(name, 0.0):
-                    self._errors.pop(name, None)
-                prev_used = self.last_used
-                self.last_used = name
-            if self.on_switch and (prev_used != name or not prev_used):
-                self.on_switch(name)
+            self._record_success(name)
             return answer
         raise problem or TranslateError("every translator is resting after an error; try again soon")
-
 
     def translate_many(self, text, targets, likely_source="", heard=False):
         """Every target in one call when this translator can batch. None means the caller should
@@ -151,17 +170,24 @@ class Chain:
             if self._clock() < self._skip_until.get(name, 0.0):
                 return None
         try:
-            values, errors = batch(text, targets, likely_source, heard)
+            result = batch(text, targets, likely_source, heard)
         except Exception:
             return None
+        if result is None:
+            return None
+        values, errors = result
+        self._record_success(name)
+        return values, errors
+
+    def _record_success(self, name: str) -> None:
         with self._state_lock:
+            # Another in-flight language may have hit a limit. Keep its cooldown/error.
             if self._clock() >= self._skip_until.get(name, 0.0):
                 self._errors.pop(name, None)
             prev_used = self.last_used
             self.last_used = name
         if self.on_switch and (prev_used != name or not prev_used):
             self.on_switch(name)
-        return values, errors
 
 
 class Remembered:
@@ -205,7 +231,10 @@ class Remembered:
                 elif target not in missing:
                     missing.append(target)
         if missing:
-            answers, problems = batch(text, missing, likely_source, heard)
+            result = batch(text, missing, likely_source, heard)
+            if result is None:
+                return None
+            answers, problems = result
             values.update(answers)
             errors.update(problems)
             with self._lock:
@@ -242,9 +271,13 @@ class ServiceChain:
         key = (service, models, services.setting(service, "url"), services.setting(service, "key"))
         if key not in self._chains:
             if service == "local":
-                from .local_inference import hy_mt_translator, qwen_translator, translator
+                from .local_inference import (hy_mt3_18b_translator, hy_mt3_7b_translator,
+                                              hy_mt_translator, index_translator, translator)
                 model = models[0]
-                runtime = {"qwen3-1.7b-ct2": qwen_translator, "hy-mt2-1.8b": hy_mt_translator}.get(model, translator)
+                runtime = {"hy-mt2-1.8b": hy_mt_translator,
+                           "index-translate-2b": index_translator,
+                           "hy-mt3-1.8b": hy_mt3_18b_translator,
+                           "hy-mt3-7b": hy_mt3_7b_translator}.get(model, translator)
                 choices = [(f"local:{model}", Remembered(runtime))]
             else:
                 choices = [(f"{service}:{model}", ServiceTranslator(service, model)) for model in models]
@@ -272,8 +305,6 @@ class ServiceChain:
         models = tuple(services.translate_models(service))
         self.last_used = chain.last_used
         self.last_result = (time.monotonic(), service, models, self.last_used)
-        if self.on_switch and self.last_used:
-            self.on_switch(self.last_used)
         return values
 
     def names(self) -> list[str]:
@@ -292,6 +323,4 @@ class ServiceChain:
         answer = chain.translate(text, target, likely_source, heard=heard)
         self.last_used = chain.last_used
         self.last_result = (time.monotonic(), service, models, self.last_used)
-        if self.on_switch and self.last_used:
-            self.on_switch(self.last_used)
         return answer

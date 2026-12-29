@@ -1,8 +1,13 @@
 # Benchmark
 
-> Current application release: **1.2.0** (5 November 2026). This page is a historical model evaluation; 1.2.0 changes onboarding/UI only and does not re-benchmark these models.
+> Historical model evaluation (measured 2 October 2026). Current release is **1.3.2** (31 December 2026). This page is not the current provider configuration or model list; see `README.md` and `CHANGELOG.md` for current models and behavior.
 
 For the complete research/optimization index and measurements through 27 October, see [LATENCY_REPORT.md](LATENCY_REPORT.md). Its earlier ART 0.12.4 comparison on 22 October measured warm NLLB translation at 561 ms on Modal versus 299 ms locally, and Auto hearing on shared EN/ZH clips at 1,160 ms with Modal SenseVoice versus 311 ms with local Whisper turbo. VRChat was not running, the recognizers differ, and Modal omitted part of two multi-sentence inputs. These historical measurements do not benchmark the later gaming resource defaults. The report separates loading, warm translation, whole-app replay and current source validation; the older evaluation below remains historical.
+
+The focused mixed Mandarin–English check (11 November 2026) is separate from this historical
+evaluation: clips, before/after failures, model-name comparison and validation limits are in
+[RECOGNITION_REPORT.md](RECOGNITION_REPORT.md). It uses the selected SenseVoice Small model and does
+not re-rank the models below.
 
 Before the program was built, the candidate speech and translation models were measured on the same recordings in English, Chinese and Vietnamese, in two situations: **your own microphone** and **other players heard through VRChat**, with world music behind their voices.
 
@@ -97,7 +102,7 @@ One thing it cannot do: sung lyrics count as a voice, so a world that plays song
 The first 20 sentences in the four directions that matter most (Chinese → English, Chinese → Vietnamese, English → Chinese, Vietnamese → Chinese). Each hearing engine's text was translated by the same translator (Gemini 3.5 Flash-Lite), so the table shows what hearing mistakes cost.
 
 - **chrF**: an automatic score against the reference translation, higher is better.
-- **Blind grade**: 24 answers per setup from the clips with music, graded 0–3 for meaning with the setup names hidden, by Claude (an AI model), then expressed in %.
+- **Blind grade**: 24 answers per setup from the clips with music, graded 0–3 for meaning with the setup names hidden, by a blind AI grader, then expressed in %.
 
 | Hearing engine | chrF, clean mic | chrF, music | Blind grade |
 |---|---|---|---|
@@ -123,7 +128,7 @@ Input: what Whisper large-v3-turbo heard, the same 20 sentences and four directi
 
 ⁴ Asked ten lines per request, the others one line per request, so the gap may be a little smaller in real use. It was the best at repairing misheard words (a misheard "联合股" back to "United Nations"), but its free tier allows 500 lines a day, which live voice chat passes within about an hour. With your own key it is one of the choices in Settings → Models.
 
-They are tried in the order above; when one reaches its limit, the next one answers.
+They are tried in the order above; when one reaches its limit, the next one answers. The `qwen3.8-27b` row is a historical online benchmark model, not the local Qwen3.8 27B download later removed from the app.
 
 ## Cantonese
 

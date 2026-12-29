@@ -8,14 +8,16 @@ tags:
   - VRChat
   - project
   - architecture
-updated: 2026-10-27
+updated: 2026-12-31
 ---
 
 # ART — Project Structure and User Guide
 
 ART means **Asia realtime Translator**. It is one Windows desktop application for hearing speech, translating it, displaying subtitles and sending text to VRChat's chatbox.
 
-**Current release: 1.2.0 (5 November 2026).** First launch asks for English, Chinese or Vietnamese and now requires completing setup before the window is usable; the guided manual can still be skipped. The chat log opens with a version banner as its first line, new lines push it up, and the manual's circular highlight surrounds the whole hovered button. The microphone picker no longer starts outlined. Local models are recommended by default; self-hosted servers can be configured with a URL, optional key, fetched model list and a saved service name. Toolbar utilities moved into the **More actions** arrow, and Settings stays beside the pin. The public repository excludes the automated test folder; tests remain in the private checkout. See [[CHANGELOG]] and the GitHub releases.
+**Current release status:** latest published release is **1.3.2** (31 December 2026). The local `dist/1.3.1/` build is older and preserved. First launch asks for English, Chinese or Vietnamese and requires completing setup before the window is usable; the guided manual can still be skipped. The chat log opens with a version banner as its first line, new lines push it up, and the manual's circular highlight surrounds the whole hovered button. The microphone picker no longer starts outlined. Local models are recommended by default; self-hosted servers can be configured with a URL, optional key, fetched model list and a saved service name. Toolbar utilities moved into the **More actions** arrow, and Settings stays beside the pin. The app's speech and target languages are English, Chinese (Mandarin), Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian and Thai. The public repository excludes the automated test folder; tests remain in the private checkout. See [[CHANGELOG]] and the GitHub releases.
+
+Since 31 December 2026 source 1.3.2, selected-language guards reject recognized text containing an unselected script (with one retry in selected languages within a 2 s budget for suspect multi-language Auto results); confident speech in an unselected language is announced as `【Speaking ...】` only, while unselected microphone speech is rejected. Mixed-in English words in a non-English sentence are kept in parentheses after their translation (e.g. `我爱money` -> `tôi yêu tiền(money)`); English targets are not parenthesized. Translation output is checked against the target language script across local NLLB, service and Hy-MT paths. App updates contact GitHub only; update mirrors were removed. Model downloads keep Hugging Face with HF-Mirror fallback. Local Model offers Manual/Presets tabs and Local device Auto/GPU/CPU (Auto keeps the 3 GiB reserve; GPU skips it; CPU forces CPU).
 
 Since 0.12.11, online translation handles two destinations at once per utterance and shows each completed subtitle immediately. Panel destinations run before chatbox-only destinations. That release preserved local model CPU limits and recognition settings; the later CPU/GPU budget is described below. The chatbox still waits for one complete message. See [[LATENCY_REPORT]] for the measured two-language improvement and its limits.
 
@@ -74,7 +76,7 @@ Typed text enters at the translation stage. It does not need a hearing model.
 | `Heard` | Recognized text and detected language | `engine/stt.py` |
 | `Utterance` | A message with an ID, original text, translations, destinations and status | `ui/backend.py` |
 | `Settings` | Window, language, capture and provider preferences | `ui/config.py` |
-| `ServiceChain` | Selected translator models followed by optional local add-ons | `engine/translators.py` |
+| `ServiceChain` | Selected service/model with explicitly configured same-service fallback; legacy add-ons are ignored | `engine/translators.py` |
 
 Reusing an utterance ID updates its existing subtitle row. Destinations are captured when a message is queued, so changing languages affects subsequent messages rather than changing an older message midway.
 
@@ -104,15 +106,17 @@ An **Online** connection result confirms the model-list/authentication check suc
 
 | Model | Job | Languages and purpose | Hardware |
 | --- | --- | --- | --- |
-| Whisper large-v3-turbo | Hearing | English, Chinese, Cantonese, Vietnamese, Japanese and Korean; multilingual option | NVIDIA GPU |
-| Whisper turbo · Vulkan (AMD) | Hearing | The same six app languages; separate Q5 model download (~547 MiB). Added in 0.12.10 | Vulkan-compatible GPU, including AMD |
+| Whisper large-v3-turbo | Hearing | Supported app languages including Thai; multilingual option | NVIDIA GPU |
+| Whisper turbo · Vulkan (AMD) | Hearing | Compatible app languages; separate Q5 model download (~547 MiB). Added in 0.12.10 | Vulkan-compatible GPU, including AMD |
 | SenseVoice Small | Hearing | Chinese, Cantonese, English, Japanese and Korean; lightweight automatic detection, no Vietnamese | CPU |
 | PhoWhisper Small | Hearing | Vietnamese specialist trained on diverse accents; use turbo for other languages or mixed conversations | CPU INT8 |
-| NLLB-200 CT2 | Translation | All six app languages; default starting choice for low latency | CPU INT8, or CUDA when model + 3 GiB is free |
-| Qwen3 1.7B INT8 | Translation | Alternative for the six app languages, thinking disabled; compare quality for your language pair | CPU INT8, or CUDA when model + 3 GiB is free |
-| Hy-MT2 1.8B | Translation | Tencent translator for the six app languages; better wording on a small comparison but slower | CPU only (llama.cpp Q4_K_M) |
+| NLLB-200 CT2 | Translation | All nine app languages; default starting choice for low latency | CPU INT8, or CUDA when Local device budget allows |
+| Hy-MT2 1.8B | Translation | Tencent translator; CPU or GPU offload when llama.cpp supports it | llama.cpp Q4_K_M |
+| Index-Translate 2B (Q4_K_M) | Translation | Optional low-latency translator from the December 2026 replay | CPU/GPU when budget allows |
+| Hy-MT3 1.8B (Q4_K_M) | Translation | Optional compact translator from the December 2026 replay | CPU/GPU when budget allows |
+| Hy-MT3 7B (Q4_K_M) | Translation | Optional higher-quality translator; needs more RAM/CPU/VRAM | CPU/GPU when budget allows |
 
-These language lists describe the app's supported choices, not equal accuracy for every language or accent. PhoWhisper does not replace the multilingual choices. Small Qwen can still alter meaning, omit wording or produce less natural Cantonese.
+These language lists describe the app's supported choices, not equal accuracy for every language or accent. PhoWhisper does not replace the multilingual choices. Qwen3 1.7B and Qwen3.8 27B were removed from the active list on 29 December 2026 and retain cleanup-only cards for existing files. Local device Auto keeps the 3 GiB reserve; GPU skips the reserve while still requiring CUDA support and model budget; CPU forces CPU.
 
 For an AMD PC, open **Settings → Models → Hearing → Local Model → Set up**, then download **Whisper turbo · Vulkan (AMD)**. The runtime is bundled; install/update the graphics manufacturer's Vulkan-capable driver if needed. First loading can take tens of seconds. The NVIDIA option uses different model files. Vulkan has been tested on an RTX 3080; AMD performance still needs hardware verification. See [[native/whisper_vulkan/README]] for native build and validation details.
 
@@ -144,12 +148,13 @@ Downloads try Hugging Face first, then HF-Mirror after a connection failure or r
 | `local-model\sensevoice\` | SenseVoice weights |
 | `local-model\phowhisper-small\` | PhoWhisper weights |
 | `local-model\nllb\` | NLLB weights/tokenizer |
-| `local-model\qwen3-1.7b\` | Qwen weights/tokenizer |
+| `local-model\hy-mt2-1.8b\`, `index-translate-2b\`, `hy-mt3-1.8b\`, `hy-mt3-7b\` | Active llama.cpp translation models |
+| `local-model\qwen3-1.7b\`, `qwen3.8-27b\` | Removed Qwen files kept only for cleanup if present |
 | `local-model\gpu\` | Shared NVIDIA libraries downloaded by ART |
 | `local-model\downloading\` | Incomplete/resumable downloads; most models have a subfolder |
 | `local-model\whisper.deleted` | Remembers explicit turbo deletion so its source-install cache fallback does not immediately fetch it again |
 
-Model files are not embedded in the EXE. PhoWhisper downloads about 0.9 GiB and Qwen about 1.6 GiB; download size is different from RAM/VRAM use.
+Model files are not embedded in the EXE. PhoWhisper downloads about 0.9 GiB; removed Qwen files remain only for cleanup. Active llama.cpp translation downloads range from roughly 1.1 GiB (Hy-MT2) to 5.1 GiB (Hy-MT3 7B), and NLLB is about 0.6 GiB; download size is different from RAM/VRAM use.
 
 Do not copy `models.json` into a vault or repository you share: it contains API credentials. This guide contains no credentials.
 
@@ -191,7 +196,7 @@ ART/
 | Recognition | `engine/stt.py`, `engine/local_inference.py` | Cloud hearing, Whisper/PhoWhisper and SenseVoice |
 | Speech scheduling | `engine/speech.py` | Bounded hearing/translation queues, stale-work dropping and microphone ordering |
 | CPU/GPU budget | `engine/runtime.py`, `engine/gpu_budget.py` | Thread/priority policy and the NVIDIA VRAM reserve |
-| Local translation | `engine/local_inference.py` | NLLB, Qwen and Hy-MT2, shared lock and weight lifetime; NLLB/Qwen CUDA with CPU fallback |
+| Local translation | `engine/local_inference.py` | NLLB, Hy-MT2, Index-Translate and Hy-MT3, shared lock and weight lifetime; local CUDA follows the Auto/GPU/CPU device choice with runtime CPU fallback |
 | Online translation | `engine/translators.py`, `vrc/translate.py` | API requests, prompts, fallback and target reuse |
 | Provider settings | `engine/services.py` | Domains, credentials, model catalogs and errors |
 | API health | `ui/service_health.py` | Background connection checks with stale-result protection |
@@ -202,15 +207,15 @@ ART/
 
 The hearing adapter exposes `load()` and `transcribe(...) → Heard`. A translator exposes `prepare()` and `translate(...) → str`. Failures use `SttError` or `TranslateError` so the rest of the app can report/retry/fall back consistently.
 
-NLLB, Qwen and Hy-MT2 share one translation lock and release the other translators' weights before loading. This avoids keeping multiple large translators resident after switching. NLLB splits punctuated sentences into a batch and retries excessive repetition once. Qwen uses the non-thinking chat prefix and rejects truncated, repetitive, empty or obviously wrong-script output; those checks cannot prove meaning is correct.
+NLLB, Hy-MT2, Index-Translate and Hy-MT3 share one translation lock and release the other translators' weights before loading. This avoids keeping multiple large translators resident after switching. NLLB splits punctuated sentences into a batch and retries excessive repetition once. Removed Qwen3 1.7B/3.8 27B cards remain only for cleanup of existing files. Translation output is checked against the target language script across local NLLB, service and Hy-MT paths.
 
-The unreleased 27 October gaming pass uses one inference thread by default and below-normal Windows process priority. NLLB/Qwen use CUDA when one verified device, cuBLAS and memory checks allow a 3 GiB game reserve. The reserve is checked before and immediately after loading, then periodically before inference and while idle. Failed loading/reserve checks use CPU for the current request; a CUDA inference failure reports the current line's error and uses CPU on the next request. The checks cannot guarantee free memory throughout an inference. Speech capture, pending sentences and in-flight translations are bounded, so late work is dropped or finalized with a note instead of delaying the chatbox. `VRCT_CPU_THREADS=2`, `VRCT_LOCAL_DEVICE=cpu` and `VRCT_PROCESS_PRIORITY=normal` override thread count, translation device and process priority. Lower priority can increase translation delay; game FPS and headset behavior have not been validated. See [[CHANGELOG]] and [[LATENCY_REPORT]].
+The gaming pass uses one inference thread by default and below-normal Windows process priority. Local CUDA follows the saved Local device choice: Auto permits CUDA only when one verified device, cuBLAS and memory checks allow a 3 GiB game reserve; GPU skips that reserve but still requires CUDA support and the model budget; CPU forces CPU. The reserve is checked before and immediately after loading, then periodically before inference and while idle. Failed loading/reserve checks use CPU for the current request; a CUDA inference failure reports the current line's error and uses CPU on the next request. `VRCT_CPU_THREADS=2`, `VRCT_LOCAL_DEVICE` (`auto`/`gpu`/`cpu`) and `VRCT_PROCESS_PRIORITY=normal` override thread count, device and process priority. Speech capture, pending sentences and in-flight translations are bounded, so late work is dropped or finalized with a note instead of delaying the chatbox. Lower priority can increase translation delay; game FPS and headset behavior have not been validated. See [[CHANGELOG]] and [[LATENCY_REPORT]].
 
 ## 7. Latency: what the numbers mean
 
 Total delay includes **speech duration + sentence-end detection + queueing + recognition + translation + display/chatbox pacing**. Improving one stage does not automatically improve every other stage.
 
-In the 23 October replay of six short EN/ZH/VI inputs, warm local medians were **294 ms for NLLB** and **2,218 ms for Qwen3 1.7B**. First calls including load were about 2.1 and 4.4 seconds. VRChat was running, but game workload was not controlled. These are component timings from a small sample, not guaranteed end-to-end delays.
+In the 23 October replay of six short EN/ZH/VI inputs, warm local medians were **294 ms for NLLB** and **2,218 ms for Qwen3 1.7B**. First calls including load were about 2.1 and 4.4 seconds. VRChat was running, but game workload was not controlled. These are historical component timings from a small sample; Qwen3 1.7B was removed from the active list on 29 December 2026.
 
 PhoWhisper matched two Vietnamese reference recordings, with forced-language runs around 2.1–2.4 seconds. It is a Vietnamese CPU alternative, not a demonstrated speed improvement over GPU turbo.
 
@@ -234,7 +239,7 @@ Run from the working checkout:
 .venv-app\Scripts\python.exe -m ui.main
 
 # Build with the validated native mixer binaries.
-powershell -File tools\build.ps1 -DistPath dist\1.2.0 -MixerBuild .tools\apo-prototype-10
+powershell -File tools\build.ps1 -DistPath dist\1.3.2 -MixerBuild <validated-mixer-dir>
 ```
 
 Use isolated `APPDATA` and `LOCALAPPDATA` paths for probes so they do not change real settings or keys. Demo previews must close automatically. Do not use live microphone capture or OSC delivery merely to test layout.
@@ -281,7 +286,7 @@ Source edits do not update an already-built EXE. A release tag identifies the bu
 - [[MUSIC_SETUP]] — optional microphone-mixer setup.
 - [[ROADMAP]] — current focus and deferred speaker identification.
 
-Outstanding checks include mainland-China downloads, broad accent/mixed-language accuracy, translation meaning across all six languages, controlled VRChat contention, Windows 10 behavior and fresh-PC installation. Keep those separate from unit-test or single-machine inference success.
+Outstanding checks include mainland-China downloads, broad accent/mixed-language accuracy, translation meaning across all nine supported languages (English, Chinese, Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian and Thai), controlled VRChat contention, Windows 10 behavior and fresh-PC installation. Keep those separate from unit-test or single-machine inference success.
 
 ## Voice detector adjustment (0.12.8)
 

@@ -11,15 +11,16 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Signal
 
 LANGS = {"en": "English", "zh": "Chinese", "yue": "Cantonese", "vi": "Vietnamese",
-         "ja": "Japanese", "ko": "Korean"}   # zh = Mandarin
+         "ja": "Japanese", "ko": "Korean", "ar": "Arabic", "hu": "Hungarian",
+         "th": "Thai"}   # zh = Mandarin
 # What the pickers offer. Picking a language makes the engine focus on it (Cantonese can't be
 # told from Mandarin by sound alone, so it needs its own entry).
 PICK_LANGS = tuple(LANGS)
 # Languages the app does not translate: a line in one of them is only announced in the chat
 # log ("【Speaking Spanish】"). Codes as the speech model reports them; others show as the code.
 OTHER_LANGS = {"es": "Spanish", "fr": "French", "de": "German",
-               "ru": "Russian", "th": "Thai", "id": "Indonesian", "pt": "Portuguese",
-               "it": "Italian", "ar": "Arabic", "hi": "Hindi"}
+               "ru": "Russian", "id": "Indonesian", "pt": "Portuguese",
+               "it": "Italian", "hi": "Hindi"}
 AUTO = "auto"
 
 
@@ -50,6 +51,10 @@ class Utterance:
     panel_translations: tuple[tuple[str, str], ...] = ()
     chatbox_targets: tuple[str, ...] = ()
     chatbox_translations: tuple[tuple[str, str], ...] = ()
+    mic_generation: int = 0
+    capture: str = ""              # monitored application identity; "" = VRChat/device microphone
+    capture_generation: int = 0    # invalidates the stream after stop/remove
+    capture_name: str = ""         # readable application name for the log
 
 
 class Backend(QObject):

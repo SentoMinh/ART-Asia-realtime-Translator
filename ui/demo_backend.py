@@ -5,7 +5,7 @@ import random
 
 from PySide6.QtCore import QTimer
 
-from .backend import AUTO, Backend, Status, Utterance
+from .backend import Backend, Status, Utterance
 from .config import Settings
 
 # (who, language spoken, the same line in every language); who 0 = you

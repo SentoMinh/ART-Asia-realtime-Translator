@@ -73,30 +73,28 @@
       "place": "phowhisper-small/model.bin"
     }
   ],
-  "qwen3-1.7b-ct2": [
+  "index-translate-2b": [
     {
-      "url": "https://huggingface.co/keisuke-miyako/Qwen3-1.7B-ct2-int8/resolve/57df87372886c747d55f2f4d55a4144a7e7893e0/config.json",
-      "size": 870,
-      "sha256": "45d3f4a9ca00e9ea25438e06d435d0e0470d9c7dcd546c138cf861dbbc96d0d9",
-      "place": "qwen3-1.7b/config.json"
-    },
+      "url": "https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF/resolve/3a0eca6ce931d88d00614d427ab3ed8ff0743902/Index-Translate-2B.Q4_K_M.gguf",
+      "size": 1312164352,
+      "sha256": "044b313d29342bd3b2c77cbb64023ca0d209bd9b3247763f9d162767ef2d746a",
+      "place": "index-translate-2b/model.gguf"
+    }
+  ],
+  "hy-mt3-1.8b": [
     {
-      "url": "https://huggingface.co/keisuke-miyako/Qwen3-1.7B-ct2-int8/resolve/57df87372886c747d55f2f4d55a4144a7e7893e0/tokenizer.json",
-      "size": 11422654,
-      "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
-      "place": "qwen3-1.7b/tokenizer.json"
-    },
+      "url": "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf",
+      "size": 1348432160,
+      "sha256": "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
+      "place": "hy-mt3-1.8b/model.gguf"
+    }
+  ],
+  "hy-mt3-7b": [
     {
-      "url": "https://huggingface.co/keisuke-miyako/Qwen3-1.7B-ct2-int8/resolve/57df87372886c747d55f2f4d55a4144a7e7893e0/vocabulary.json",
-      "size": 3861154,
-      "sha256": "bc2e9b64c2cacad6982f9fe1a13f947e145889d19119ad0ccd3f72e809cedd10",
-      "place": "qwen3-1.7b/vocabulary.json"
-    },
-    {
-      "url": "https://huggingface.co/keisuke-miyako/Qwen3-1.7B-ct2-int8/resolve/57df87372886c747d55f2f4d55a4144a7e7893e0/model.bin",
-      "size": 1723631567,
-      "sha256": "d29d3e99d421082bd6b699394b39b654918000b69f499fdcb1c1492255e38bbd",
-      "place": "qwen3-1.7b/model.bin"
+      "url": "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/Hy-MT3-7B-Q4_K_M.gguf",
+      "size": 5145531232,
+      "sha256": "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
+      "place": "hy-mt3-7b/model.gguf"
     }
   ],
   "hy-mt2-1.8b": [

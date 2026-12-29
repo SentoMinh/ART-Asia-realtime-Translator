@@ -6,21 +6,37 @@ This file records measurements and rejected performance choices. [CHANGELOG.md](
 
 | Work completed | Result / decision | Detailed record and local evidence |
 | --- | --- | --- |
+| Selected-language script guards, mixed-English parentheses and GitHub-only updates, 31 December 2026 (source 1.3.2) | Reject unselected-script recognition results; retry suspect multi-language Auto results once within 2 s; announce unselected-language speech instead of translating; check translation output against target script. Keep mixed-in English words in parentheses for non-English translations (English targets not parenthesized; target-script checks ignore parenthetical English). Remove update mirrors (GitHub-only app updates; HF-Mirror model fallback remains). Full suite: **1,170 tests passed in 66.92 s** on 31 December 2026. | [CHANGELOG.md](CHANGELOG.md) |
+| Local translator list, Presets and Auto/GPU/CPU device, 29 December 2026 | Active local translators: NLLB, Hy-MT2, Index-Translate 2B, Hy-MT3 1.8B/7B. Qwen3 1.7B/3.8 27B removed; Local Model dialog adds Manual/Presets tabs and Local device Auto/GPU/CPU (GPU skips the 3 GiB reserve; Auto keeps it; CPU forces CPU). | [CHANGELOG.md](CHANGELOG.md) |
+| Thai source language, 23 December 2026 | Thai added to detection/source/target lists and mixed-script checks; targeted 754 tests passed. | [CHANGELOG.md](CHANGELOG.md) |
+| Optional Index-Translate and Hy-MT3 local translators, 18 December 2026 | Added optional pinned Q4_K_M downloads for Index-Translate 2B and Hy-MT3 1.8B/7B; targeted 307 tests passed. | [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md) |
+| Japanese-kana and generalized source-script filter, 29 December 2026 | Explicit source selections without the matching script reject recognized text containing that script; Auto-detect and selections including the language remain accepted. No new speed improvement claimed. | [CHANGELOG.md](CHANGELOG.md) |
+| Microphone queue deadline after slow recognition, 18 December 2026 | Local engine log recorded 38 completed mic recognitions and 38 late translation skips during 01:20–01:40. Recognition took 15.36 s median. The mic now counts a combined 10 s of waiting before and after recognition, excluding the active recognition interval. | [CHANGELOG.md](CHANGELOG.md) |
+| Chinese, Japanese, and Vietnamese cross-direction replay, 17 December 2026 | Across six directions and mixed/Cantonese probes, Index-Translate 2B took 1.81 s median on one CPU thread, Hy-MT3 1.8B took 2.21 s, and Hy-MT3 7B took 5.07 s on two threads. Offline text replay only. | `.tools/zh-ja-vi-model-research-2026-12-17/REPORT.md` and replay JSON files. |
+| Japanese to Vietnamese model replay, 17 December 2026 | Hy-MT3 7B preserved the hardest meanings best and took 6.53 s median on one CPU thread. Index-Translate 2B and Hy-MT3 1.8B took 1.61 s and 1.29 s median, with semantic errors on the harder fragments. No model selection or default changed. | `.tools/ja-vi-model-research-2026-12-17/REPORT.md` and replay JSON files. |
+| Cloud recognition retry budget, 15 December 2026 | Once recognition has taken 10 seconds, skip additional language retries and keep the best available result under the existing confidence rules. A hard request timeout could discard a usable answer, so the budget applies when starting another request. | The 14 December engine log recorded recognition stages up to 32 seconds but did not time individual requests. Fake-clock tests verify the Chinese and automatic retry paths and retention of a retry that finishes after the budget. Live provider and VRChat latency remain unmeasured. |
+| Monitor resizing and application mute (25 November) | Per-app translation-input mute with capture invalidation; compact controls and usable narrow-window scrolling. External Qt sizing lookup completed after an initial timeout. No latency measurement or live audio claim. | [CHANGELOG.md](CHANGELOG.md) |
+| HU/EN transcription script filter (24 November) | Reject Han output even when labelled EN/HU; preserve Auto and selected Han-using languages. No inference latency or Hungarian-quality claim. | [Recognition report](RECOGNITION_REPORT.md); `.tools/language-filter-2026-11-24/` |
+| Independent VAD timing and calibration (22 November) | Per-source silence/max controls and opt-in timing suggestions; original defaults/thresholds retained. 922 tests passed. No live latency or recognition-quality claim. | [Voice detection notes](VOICE_DETECTION.md); `.tools/vad-timing/` |
+| Qwen3.8 27B local option (20 November; removed 29 December 2026) | Optional pinned 15.4 GiB GGUF was evaluated; removed from the active list on 29 December 2026 (`REMOVED_MODELS`, cleanup-only card). Full inference and latency were not measured; this PC's runtime is CPU-only. | [Local translation plan](LOCAL_TRANSLATION_PLAN.md) |
+| Rust feasibility prototype (19 November) | Chatbox/queue operations 9.61x/15.17x faster, but only microseconds saved; no demonstrated whole-app benefit. Keep Python. | Local private benchmark report; separate sibling prototype and raw evidence |
 | China update hosts | Tencent COS and Alibaba OSS mainland storage are direct-download candidates; Baidu Netdisk/Alipan sharing is a manual option. No deployed mirror or mainland EXE test yet. | 4 November follow-up below |
 | Hearing, translation and Cantonese evaluation | Compared recognition/translation engines and detector behavior; results apply to the recorded test sets. | [BENCHMARK.md](BENCHMARK.md), [VOICE_DETECTION.md](VOICE_DETECTION.md), `bench/results/` |
-| Local model and download research | Added PhoWhisper and Qwen3 1.7B, kept Hugging Face with HF-Mirror fallback; the tested Qwen 0.6B conversion was rejected. China connectivity remains unverified. | [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md), `.tools/model-additions/` |
+| Local model and download research | Added PhoWhisper and Qwen3 1.7B (Qwen3 1.7B/3.8 27B removed 29 December 2026), kept Hugging Face with HF-Mirror fallback; the tested Qwen 0.6B conversion was rejected. China connectivity remains unverified. | [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md) |
 | Online translation latency | Two concurrent target requests reduced two-target completion time about 46% on five warm paired examples; ordered final chatbox output preserved. | 25 October section below; `.tools/latency-0.12.11/` |
 | Mixed-language correctness and local startup | Mixed CJK text labelled EN/VI reaches translation; installed local weights prepare on the worker. A repeated NLLB example still changes meaning. | 25 October local preparation section below; `.tools/local-translation-diagnosis/` |
 | Whole-app CPU investigation | Kept Qwen prompt caching, repeated-translation caching, OpenMP wait changes and idle/music/log optimizations. Forced AVX-512 and MKL were rejected; earlier priority/GPU tradeoffs remain recorded below. | 26 October section below; `.tools/perf-2026-10-26/` |
 | Hy-MT2 versus NLLB/Qwen candidates | Hy-MT2 Q4 was added as an optional translator after a 31-line comparison; Qwen2.5 3B was rejected. NLLB remains the default, not a claim about the user's saved selection. | [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md), `.tools/model-candidates/results-*.json` |
 | VR and compact UI work | Integrated wrist display, responsive resizing and compact model groups; native rendering/previews checked, live headset behavior outstanding. | [CHANGELOG.md](CHANGELOG.md), `.tools/vr-merge/`, `.tools/resize-ui/`, `.tools/model-list-ui/` |
-| Gaming resource budget | One-thread inference, below-normal priority, guarded NLLB/Qwen CUDA, bounded speech work, model cleanup and idle UI changes implemented in 1.0.7. | 27 October section below; `.tools/gaming-validation/` |
-| SteamVR cursor input | Local 1.0.8 test build adds 16 ms input, bounded redraws, elapsed-time scrolling/fading and safe visual edge grace. 789 source tests, 236 bundled checks, EXE self-check and 600 GPU uploads/readbacks passed; live smoothness remains unverified. | [VR_OVERLAY_INVESTIGATION.md](VR_OVERLAY_INVESTIGATION.md), `.tools/vr-overlay-investigation/`, `.tools/release-1.0.8/` |
+| Gaming resource budget | One-thread inference, below-normal priority, bounded speech work, model cleanup and idle UI changes implemented in 1.0.7; Local device Auto/GPU/CPU now controls local CUDA admission (Auto keeps the 3 GiB reserve; GPU skips it). | 27 October section below |
+| SteamVR cursor input | Local 1.0.8 work added bounded redraws, elapsed-time scrolling/fading and safe visual edge grace; shipped code uses an 8 ms active cursor tick (~120–125 Hz) with a 30 Hz panel cap, not 16 ms. 789 source tests, 236 bundled checks, EXE self-check and 600 GPU uploads/readbacks passed; live smoothness remains unverified. | [VR_OVERLAY_INVESTIGATION.md](VR_OVERLAY_INVESTIGATION.md) |
 | 1.1.0 onboarding and UI | First-run language/setup, guided manual, named self-hosted services and toolbar cleanup. No model or inference-latency change was made; **844 source tests** and packaged self-check passed. | [CHANGELOG.md](CHANGELOG.md), `dist/1.1.0/`, `.tools/release-1.1.0/` |
 
-External documentation research for the gaming pass was requested through `/agy` in the terminal, covering CTranslate2 CUDA/threads, faster-whisper host threads, OpenMP waits, ONNX/SenseVoice threading, llama.cpp and Windows priority. The recorded `agy` attempts timed out at two- and three-minute limits without a completed source-backed answer; auto mode also reported that it was unavailable for the account. Do not count these attempts as completed documentation verification. The implemented choices were checked through local code, installed runtime probes, regression tests and the measurements below. The local probe reported CTranslate2 4.8.2 with `int8_float16` support and a CPU-only llama.cpp runtime. Model-card/source links from earlier research remain in [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md).
+External documentation research for the gaming pass was requested in the terminal, covering CTranslate2 CUDA/threads, faster-whisper host threads, OpenMP waits, ONNX/SenseVoice threading, llama.cpp and Windows priority. The recorded research attempts timed out at two- and three-minute limits without a completed source-backed answer; auto mode also reported that it was unavailable for the account. Do not count these attempts as completed documentation verification. The implemented choices were checked through local code, installed runtime probes, regression tests and the measurements below. The local probe reported CTranslate2 4.8.2 with `int8_float16` support and a CPU-only llama.cpp runtime. Model-card/source links from earlier research remain in [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md).
 
 ## 4 November: interrupted application update and alternative distribution
+
+> **Historical / superseded (31 December 2026):** update mirrors were removed entirely per user request. App updates now contact GitHub only; the mirror proposal and follow-up below are retained as history. Model downloads still keep the HF-Mirror fallback.
 
 The supplied friend log records `httpx.RemoteProtocolError: Server disconnected without sending a response`
 at 23:01:11 on 4 November, in `ui/updater.py` at the EXE streaming request. The updater had accepted newer
@@ -46,12 +62,12 @@ asset-download retries/fallback, preserving size and SHA-256 validation against 
 Existing clients need a manual upgrade to acquire that behavior. No mirror is deployed or verified from China.
 Unverified public EXE proxies were not selected; a metadata-only mirror setting is insufficient for this case.
 This investigation changes no updater code and performs no upload, publication, or friend-side test.
-External hosting research through `/agy` timed out after 100 seconds without sourced results. No current
+External hosting research timed out after 100 seconds without sourced results. No current
 hosting-provider limits, pricing, mainland availability, or ready-to-use public mirror were verified.
 
 ### Follow-up: host documentation and proposed download fallback
 
-Later bounded `/agy` official-source searches returned these findings:
+Later bounded official-source searches returned these findings:
 
 - **Tencent COS:** [regions and endpoints](https://cloud.tencent.com/document/product/436/6224) list mainland
   Guangzhou, Shanghai and Beijing separately from Hong Kong, with HTTPS endpoints.
@@ -80,7 +96,7 @@ Later bounded `/agy` official-source searches returned these findings:
   Alipan consumer-share limits. Automatic integration needs separately verified API/authentication behavior;
   a normal share page is not a drop-in replacement for the direct EXE request.
 
-Proposed implementation, not yet applied: keep GitHub first, freeze the version/filename/size/SHA-256 from its
+Original proposal (implemented in source on 23 November; see the follow-up below): keep GitHub first, freeze the version/filename/size/SHA-256 from its
 metadata, and try the identical asset on the maintainer-controlled HTTPS mirror after network/protocol/HTTP
 failure, interruption, or invalid size/hash. Limit attempts to one per host per startup; reset `.part` and hash
 state between hosts. Require a well-formed SHA-256 for alternate-host installation and promote to `.new` only
@@ -92,11 +108,34 @@ compromised mirror. Old 1.0.8 clients need one manual upgrade to acquire the new
 Required future tests: metadata success then asset failure falls back; primary success avoids fallback; HTTP
 and mid-stream errors; size/hash/missing-digest failures; both hosts fail; bounded attempts; disk errors; verified
 cache reuse. No updater code, hosting resources, uploads, or releases were changed. Actual download testing on
-the friend's mainland connection remains necessary. The broad 180-second `/agy` comparison timed out; a
+the friend's mainland connection remains necessary. The broad 180-second comparison timed out; a
 direct-page read reported its tool unavailable, so neither is treated as verification. Completed bounded search
 results support the facts above. Gitee and Cloudflare R2 suitability were not established.
 
+### 23 November: asset recovery implemented in source
+
+Local review found the recovery claim in the 1.3.1 notes did not match `ui/updater.py`.
+The updater now lazily consults HTTPS mirrors configured through `VRCT_UPDATE_API` after
+the initial asset fails, pins the original tag/name/size/hash, and limits asset attempts to
+one per host. SHA-256 comes from the selected release's digest or an exact, unique filename
+entry in its checksum manifest. Partial files and hash state are reset between attempts;
+disk errors stop. Cached verified files and successful primary requests avoid fallback.
+
+Focused fake-HTTP regressions exercise interruption, timeout, HTTP errors, corrupt bytes,
+wrong version/name/size/hash, unsafe URLs, unavailable mirror metadata, malformed or ambiguous
+manifests, duplicate hosts and disk-write errors. An in-memory inverted hash comparison
+failed the corrupt-backup test as intended. No network research was needed: this completes
+the existing proposal using the current HTTP interface. Full-suite evidence and limits are
+recorded in the latest handoff.
+
+Rejected: copying a mirror's replacement digest, accepting size-only downloads, retrying
+local disk errors, or adding asset behavior to `tools/update.py` (which only updates a Git
+checkout). No mirror was deployed or configured, and no mainland/download-speed, packaged
+upgrade or live VRChat result was measured. If metadata itself comes from a mirror, that
+configured mirror remains the trust source; matching its own hash is not independent trust.
+
 ## 27 October: gaming CPU/GPU budget (source only)
+
 
 A gaming pass measured local translation on the Ryzen 7 7800X3D / RTX 3080 10 GiB / 32 GB desktop with synthetic text, read-only installed weights and no VRChat/OSC/headset. It changes the defaults but is not a full game benchmark. The following totals cover three warm translations (EN→VI, ZH→EN, VI→ZH), after weight loading and one warm-up translation; loading is recorded separately in each JSON. Each mode was run once, so these are small component samples, not stable median/p95 estimates.
 
@@ -116,7 +155,7 @@ This pass also sets one inference thread by default, puts the process below norm
 
 ### Validation and retained evidence
 
-The latest full suite against committed source passed **844 tests in 49.80 seconds**, with zero failures, errors or skips. The earlier inherited-state run passed 734 tests before the final regressions were added. Coverage includes queue overload/stale audio, shutdown cancellation without late chatbox sends, provider rechecks when Local Model is reselected, saved settings applied before hearing startup, GPU admission/post-load/idle checks, DLL handle lifetime, hidden Settings/wrist work, the 1.1.0 onboarding/manual flow and English/Chinese/Vietnamese completion notes. Fake clocks, telemetry and runtimes in the suite are separate from the real-model checks above. The handoff also records an isolated offscreen startup/shutdown check; it is not a live microphone or headset result.
+The then-latest full suite against committed source passed **844 tests in 49.80 seconds**, with zero failures, errors or skips (historical 1.1.0 run). The earlier inherited-state run passed 734 tests before the final regressions were added. Coverage includes queue overload/stale audio, shutdown cancellation without late chatbox sends, provider rechecks when Local Model is reselected, saved settings applied before hearing startup, GPU admission/post-load/idle checks, DLL handle lifetime, hidden Settings/wrist work, the 1.1.0 onboarding/manual flow and English/Chinese/Vietnamese completion notes. Fake clocks, telemetry and runtimes in the suite are separate from the real-model checks above. The handoff also records an isolated offscreen startup/shutdown check; it is not a live microphone or headset result.
 
 | Evidence | Contents |
 | --- | --- |

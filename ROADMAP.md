@@ -1,18 +1,20 @@
 # Project priorities
 
-Updated 2026-11-05 for the published **1.2.0** release. See [CHANGELOG.md](CHANGELOG.md) for current release/source changes and [LATENCY_REPORT.md](LATENCY_REPORT.md) for the research and evidence index.
+Updated 2026-12-31 for release **1.3.2** (local `dist/1.3.1/` build is older and preserved). See [CHANGELOG.md](CHANGELOG.md) for current release/source changes and [LATENCY_REPORT.md](LATENCY_REPORT.md) for the research and evidence index.
 
 ## Current focus
 
-Improve voice recognition accuracy, responsiveness and reliability while leaving CPU and memory capacity for VRChat and other heavy tasks. The gaming resource budget is shipped in 1.2.0; live game-FPS/headset checks and a fresh process-priority comparison remain outstanding. Keep recognizing speech from the existing audio sources; identifying which person spoke is outside the current scope.
+Improve voice recognition accuracy, responsiveness and reliability while leaving CPU and memory capacity for VRChat and other heavy tasks. Selected-language script guards now reject unselected-script recognition results, retry suspect multi-language Auto results once in selected languages within a 2 s budget, and announce unselected-language speech instead of translating it; translation output is likewise checked against the target script. The gaming resource budget shipped in 1.0.7 and is retained; live game-FPS/headset checks and a fresh process-priority comparison remain outstanding. Keep recognizing speech from the existing audio sources; identifying which person spoke is outside the current scope.
+
+Detailed sequential task tracking and next steps for AI development are maintained in [TODO.md](TODO.md).
 
 ## Local translation: latency first
 
-Model downloads keep Hugging Face and fall back to HF-Mirror. A small-file probe redirected back to Hugging Face, so a successful test from the friend's connection in China is still needed. The user prefers an online download flow; retain the offline package as an existing alternative without making it the only proposed solution. The user explicitly approved removing non-turbo Whisper large-v3 and adding PhoWhisper plus a light Qwen. Both additions are implemented; Hy-MT2 1.8B Q4_K_M was subsequently compared and included in local release 1.0.5.
+Model downloads keep Hugging Face and fall back to HF-Mirror. A small-file probe redirected back to Hugging Face, so a successful test from the friend's connection in China is still needed. The user prefers an online download flow; retain the offline package as an existing alternative without making it the only proposed solution. The user explicitly approved removing non-turbo Whisper large-v3 and adding PhoWhisper plus a light Qwen; PhoWhisper remains active, Hy-MT2 1.8B Q4_K_M was included in local release 1.0.5, and the Qwen local models were removed on 29 December 2026.
 
 The user's preference is **low latency first**, with other model options available as alternatives. Choose the fastest measured local translator that still preserves the meaning; do not select a default by model size, popularity or quality benchmarks alone. Keep translation offline after setup and provide a download/transfer route usable by people in China.
 
-Read [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md) before selecting or integrating another model. Qwen3 1.7B INT8 and Hy-MT2 1.8B are optional implemented choices; NLLB remains the default after faster replay results. The tested Qwen 0.6B conversion failed basic checks, and Qwen2.5 3B was slower and left Chinese untranslated, so neither is offered. Other model sizes remain optional research candidates, not approved additions or replacements. The current CUDA path covers NLLB/Qwen only; Hy-MT2 remains CPU-only.
+Read [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md) before selecting or integrating another model. Active local translators are NLLB (default), Hy-MT2 1.8B, Index-Translate 2B and Hy-MT3 1.8B/7B; Qwen3 1.7B and Qwen3.8 27B were removed from the active list on 29 December 2026. The tested Qwen 0.6B conversion failed basic checks, and Qwen2.5 3B was slower and left Chinese untranslated, so neither is offered. Other model sizes remain optional research candidates, not approved additions or replacements. Local CUDA offload follows the Local device choice (Auto keeps the 3 GiB reserve; GPU skips it but still requires CUDA support and model budget); CPU forces CPU.
 
 ## Deferred: speaker identification
 

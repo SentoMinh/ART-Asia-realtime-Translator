@@ -249,7 +249,8 @@ class WristDisplay(QObject):
                 getattr(window, "mic_on", True), getattr(window, "subtitles_on", True),
                 getattr(window, "ui_lang", "en"),
                 tuple(window.spoken_languages(True)) if window else ("vi",),
-                tuple(window.spoken_languages(False)) if window else ("auto",))
+                tuple(window.spoken_languages(False)) if window else ("auto",),
+                getattr(window, "expressive_subtitles", False))
         if look == self._look:
             return
         language_changed = self._look is not None and look[5] != self._look[5]
@@ -258,6 +259,7 @@ class WristDisplay(QObject):
         # than waiting for the settle delay that batches arriving subtitle text.
         self._urgent = True
         self.panel.set_look(look[0], look[2], look[1])
+        self.panel.log.set_expressive(look[8])
         self.panel.set_switches(look[3], look[4])
         self.panel.set_languages(list(look[6]), list(look[7]))
         if language_changed:

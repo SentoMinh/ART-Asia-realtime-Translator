@@ -1,6 +1,8 @@
 """Colours, icons and the style sheet."""
 from __future__ import annotations
 
+from functools import lru_cache
+
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -66,6 +68,12 @@ _SVG = {
 
 
 def icon(name: str, color: str = TEXT, size: int = 18) -> QIcon:
+    # Each caller owns its icon; Qt shares the cached pixels until they are changed.
+    return QIcon(_icon_pixmap(name, color, size))
+
+
+@lru_cache(maxsize=128)
+def _icon_pixmap(name: str, color: str, size: int) -> QPixmap:
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
            f'stroke="{color}" stroke-width="1.7" stroke-linecap="round" '
            f'stroke-linejoin="round">{_SVG[name]}</svg>')
@@ -76,7 +84,7 @@ def icon(name: str, color: str = TEXT, size: int = 18) -> QIcon:
     QSvgRenderer(QByteArray(svg.encode())).render(painter, QRectF(0, 0, size * scale, size * scale))
     painter.end()
     pixmap.setDevicePixelRatio(scale)
-    return QIcon(pixmap)
+    return pixmap
 
 
 def style_sheet() -> str:

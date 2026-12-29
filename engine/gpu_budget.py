@@ -11,7 +11,9 @@ from . import local_model
 RESERVE_MIB = 3072
 PROBE_INTERVAL_S = 10.0
 # Include CUDA context and decoding workspace above the quantized weights.
-MODEL_MIB = {"nllb-200-ct2": 1536, "qwen3-1.7b-ct2": 3072, "hy-mt2-1.8b": 1536,
+MODEL_MIB = {"nllb-200-ct2": 1536, "hy-mt2-1.8b": 1536,
+             "index-translate-2b": 2048,
+             "hy-mt3-1.8b": 2048, "hy-mt3-7b": 8192,
              "large-v3-turbo": 1792, "phowhisper-small": 768, "sensevoice": 768}
 
 
@@ -43,10 +45,34 @@ def cublas_available() -> bool:
                for name in ("cublas64_12.dll", "cublasLt64_12.dll"))
 
 
+def device_mode() -> str:
+    """The saved local device choice: "auto", "gpu" or "cpu".
+
+    VRCT_LOCAL_DEVICE still overrides the saved choice for source runs and tests; an invalid
+    value stays CPU-only, matching the earlier override behavior."""
+    raw = os.environ.get("VRCT_LOCAL_DEVICE", "").strip().lower()
+    if not raw:
+        from . import services
+        raw = services.setting("local", "device").strip().lower()
+    if raw in ("", "auto"):
+        return "auto"
+    if raw == "gpu":
+        return "gpu"
+    return "cpu"
+
+
+def reserve_mib() -> int:
+    """VRAM kept free for the game: only Auto mode requires the 3 GiB reserve."""
+    return RESERVE_MIB if device_mode() == "auto" else 0
+
+
 def select_device(runtime, model_id: str) -> tuple[str, str]:
-    mode = os.environ.get("VRCT_LOCAL_DEVICE", "auto").strip().lower()
-    if mode != "auto":
-        return "cpu", "CPU requested" if mode == "cpu" else "unknown VRCT_LOCAL_DEVICE value"
+    mode = device_mode()
+    if mode == "cpu":
+        reason = "CPU requested" if os.environ.get("VRCT_LOCAL_DEVICE", "").strip().lower() == "cpu" else (
+            "CPU selected in Settings" if not os.environ.get("VRCT_LOCAL_DEVICE", "").strip() else
+            "unknown VRCT_LOCAL_DEVICE value")
+        return "cpu", reason
     if os.environ.get("CUDA_VISIBLE_DEVICES", "0").strip() != "0":
         return "cpu", "CUDA device mapping cannot be verified"
     if not cublas_available():
@@ -62,6 +88,9 @@ def select_device(runtime, model_id: str) -> tuple[str, str]:
     required = MODEL_MIB.get(model_id)
     if free is None or required is None:
         return "cpu", "free GPU memory could not be verified"
-    if free < required + RESERVE_MIB:
-        return "cpu", f"{free} MiB free; need {required + RESERVE_MIB} MiB including game reserve"
-    return "cuda", f"{free} MiB free; reserving {RESERVE_MIB} MiB for the game"
+    reserve = reserve_mib()
+    if free < required + reserve:
+        return "cpu", (f"{free} MiB free; need {required + reserve} MiB including game reserve"
+                       if reserve else f"{free} MiB free; need {required} MiB for this model")
+    return "cuda", (f"{free} MiB free; reserving {reserve} MiB for the game" if reserve
+                    else f"{free} MiB free; GPU selected in Settings")

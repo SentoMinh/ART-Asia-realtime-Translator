@@ -35,6 +35,7 @@ from vrc import driver_setup
 from . import local_download, i18n, theme
 from .config import Settings
 from .i18n import tr
+from .redact import redact
 
 log = logging.getLogger("ui.first_run")
 
@@ -222,7 +223,7 @@ class FirstRunDialog(QDialog):
         self.trans_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.trans_combo.setMinimumContentsLength(12)
         self.trans_combo.setMinimumWidth(140)
-        for m in ("nllb-200-ct2", "qwen3-1.7b-ct2", "hy-mt2-1.8b"):
+        for m in ("nllb-200-ct2", "index-translate-2b", "hy-mt3-1.8b", "hy-mt2-1.8b"):
             if m in local_model.MODELS:
                 name, _, _, _ = local_model.MODELS[m]
                 sz = local_model.gb(local_model.size(m))
@@ -410,7 +411,7 @@ class FirstRunDialog(QDialog):
             self.online_result.setText(tr("Enter the server address first."))
             return
         self.online_button.setEnabled(False)
-        self.online_result.setText(tr("Fetching models."))
+        self.online_result.setText(tr("Fetching models…"))
         self._reset_online_models()
         key = self.online_key.text().strip()
 
@@ -419,7 +420,7 @@ class FirstRunDialog(QDialog):
                 models = services.fetch_models("custom", url=url, key=key)
                 self.models_fetched.emit(True, models, "")
             except Exception as error:
-                self.models_fetched.emit(False, [], str(error))
+                self.models_fetched.emit(False, [], redact(str(error), key))
 
         threading.Thread(target=worker, daemon=True).start()
 

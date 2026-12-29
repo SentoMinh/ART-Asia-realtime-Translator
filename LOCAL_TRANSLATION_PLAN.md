@@ -2,7 +2,7 @@
 
 Saved 2026-10-22 at the user's request. Scope: text translation after speech recognition, running on the user's PC. Speech-recognition and text-to-speech model variants are separate tasks.
 
-> Current application release: **1.2.0** (5 November 2026). Model choices and the NLLB default are unchanged; 1.2.0 is UI/onboarding work. The evaluation below remains historical evidence.
+> Current release version: **1.3.2** (31 December 2026). The local `dist/1.3.1/` build is older and preserved. Active local translators are NLLB, Hy-MT2 1.8B, Index-Translate 2B and Hy-MT3 1.8B/7B; Qwen3 1.7B and Qwen3.8 27B were removed on 29 December 2026 and retain cleanup-only cards. The Local Model dialog has Manual/Presets tabs and a Local device Auto/GPU/CPU choice (Auto keeps the 3 GiB reserve, GPU skips it, CPU forces CPU). The evaluation below remains historical evidence.
 
 ## Decision rule
 
@@ -12,7 +12,58 @@ Translation must work offline after setup. Download accessibility from China is 
 
 ## Shortlist and proposed evaluation order
 
-The shortlist below is historical evaluation order, **not a speed ranking**. Qwen3 1.7B INT8 and, in 1.0.5, Hy-MT2 1.8B Q4_K_M are optional choices; NLLB remains default. The tested 0.6B conversion copied source text or changed meaning, so it is not offered.
+### 20 November 2026: optional Qwen3.8 27B local download
+
+> **Historical (superseded):** Qwen3.8 27B (and Qwen3 1.7B) were removed from the active local model list on 29 December 2026 and now appear only as cleanup cards for existing files.
+
+Added the requested `qwen/qwen3.8-27b` counterpart as **Qwen3.8 27B (Q4_K_M)** in
+the local translation downloads (`qwen3.8-27b-gguf`). It uses the existing resumable,
+SHA-256-verified downloader and shared llama.cpp translation lock/lifecycle. It does
+not change saved hearing/translation choices or automatically download weights.
+
+Artifact: [Unsloth Qwen3.8-27B GGUF](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF),
+revision `4af51b3542f775b0a8e4b310bfb3f17e01c306c9`, file
+`Qwen3.8-27B-UD-Q4_K_M.gguf`, **16,564,259,744 bytes (15.4 GiB)**,
+SHA-256 `1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529`.
+Research metadata follow-up timed out, then a narrower API
+query returned the pinned file metadata. Direct artifact validation independently
+matched the LFS hash header and ranged response size, and parsed the GGUF header:
+architecture `qwen35`. A bounded 16 MiB header probe provided the embedded chat
+template; the production prompt exactly matched its `enable_thinking=False` output.
+Evidence: `.tools/qwen38/artifact-verification.json` and `download-{en,zh,vi}.png`.
+
+The existing llama-cpp-python 0.3.36 library contains `qwen35` support markers, but
+this is not a full model-load test. This PC's installed runtime reports no GPU
+offload support, so it will use CPU. CUDA-capable builds require an estimated
+18 GiB model/workspace budget plus the existing 3 GiB game reserve; otherwise CPU
+is selected. This budget is conservative configuration, not measured peak usage.
+The download card warns about RAM use and potentially slow CPU translation with VRChat.
+The existing 2,048-token context, bounded output, language checks, incomplete-output
+rejection and weight-release behavior are retained. Thinking markup is rejected.
+
+Validation: five new regression cases, **242 focused tests** and **913 full-suite
+tests (60.86 s)** passed. English/Chinese/Vietnamese download dialogs rendered under
+isolated AppData. Full weights were not downloaded; actual inference, memory use,
+translation quality, gaming latency, CUDA and packaged builds remain unvalidated.
+Rejected: adding only an API entry (the user requested local), substituting a different
+Qwen model, changing the active model, and claiming performance from the hosted
+service. Existing packaged artifacts are unchanged.
+
+### 18 December 2026: optional Index-Translate and Hy-MT3 downloads
+
+Added `index-translate-2b` (Index-Translate 2B Q4_K_M, 1.31 GB), `hy-mt3-1.8b`
+(Hy-MT3 1.8B Q4_K_M, 1.35 GB), and `hy-mt3-7b` (Hy-MT3 7B Q4_K_M, 5.15 GB) as optional
+local translation models. Each is pinned to a Hugging Face revision, size and SHA-256 in
+`engine/assets/local_models.json`; the Index file also matches the publisher's
+`SHA256SUMS.txt`. Prompts follow the replay: Index names source and target in Chinese, while
+Hy-MT3 uses Tencent's existing English/Chinese prompt. All three use the shared llama.cpp
+runtime, release other local translators, and only use GPU layers when the free-memory
+reserve allows. New-family replies pass the same commentary/leaked-Vietnamese checks as
+Qwen and online chat translators. No default or saved selection changed. Validation:
+307 focused tests passed; full weights, live inference, latency and packaged builds were
+not exercised.
+
+The shortlist below is historical evaluation order, **not a speed ranking**. At the time, Qwen3 1.7B INT8 and, in 1.0.5, Hy-MT2 1.8B Q4_K_M were optional choices; Qwen3 1.7B was removed from the active list on 29 December 2026. NLLB remains default. The tested 0.6B conversion copied source text or changed meaning, so it is not offered.
 
 | Candidate | Role in the comparison | Format and implementation considerations |
 | --- | --- | --- |
@@ -31,7 +82,7 @@ The original Hy-MT recommendation was a translation-focused candidate. The user'
 - Use text-only, translation-only prompts and validate model-specific decoding settings. Do not copy one model's temperature or repetition settings into every other model without testing.
 - Keep the selected model loaded between utterances and measure startup separately. Current background `prepare()` loads installed weights without dummy generation; any proposed inference warm-up needs separate measurement. Use a short context and a bounded output allowance that still fits the complete translation. Reject truncated output instead of presenting it as successful.
 - A localhost inference server is still fully local and can be evaluated through ART's Custom domain path. That path needs prompt/template, model-list and error-handling checks; it is not a claim that these candidates already work correctly in ART. The desired integrated experience remains Download → Use model in Local Model setup.
-- The 27 October source defaults NLLB/Qwen to automatic device selection: CUDA requires one verified device, cuBLAS and memory checks for the model plus a 3 GiB game reserve; otherwise it uses CPU. `VRCT_LOCAL_DEVICE=cpu` forces CPU. Checks run immediately after loading and periodically before inference/while idle. Load/reserve failures use CPU in the current request; a CUDA inference error fails that line and uses CPU on the next request. Hy-MT2 remains CPU-only. A GPU speedup in isolation may disappear under shared load; live VRChat/headset and game-FPS checks remain outstanding.
+- The 27 October design used automatic device selection for NLLB/Hy-MT2 with a 3 GiB reserve; current builds use the saved Local device choice (Auto keeps the reserve, GPU skips it, CPU forces CPU; `VRCT_LOCAL_DEVICE` overrides). Checks run immediately after loading and periodically before inference/while idle. Load/reserve failures use CPU in the current request; a CUDA inference error fails that line and uses CPU on the next request. A GPU speedup in isolation may disappear under shared load; live VRChat/headset and game-FPS checks remain outstanding.
 - Select one active translator. Do not run every candidate or a second quality pass for every utterance; extra work and fallback delays count against latency.
 
 ## Measurements needed before choosing a default
@@ -44,11 +95,13 @@ The original Hy-MT recommendation was a translation-focused candidate. The user'
 
 ## Current status
 
-- Hy-MT2 1.8B Q4_K_M (Tencent, Apache-2.0, GGUF revision `a0c709d9`, SHA-256 `dc5f44fc…6699`) is an optional CPU translator through llama.cpp 0.3.36, greedy decoding and Tencent's own prompt. On 31 local lines it kept meaning better than NLLB and Qwen2.5 3B Q4, at a median 914 ms versus NLLB's 330 ms and about twice the CPU. NLLB stays the default. Qwen2.5 3B was slower and left Chinese untranslated, so it is not offered. Evidence: `.tools/model-candidates/`.
-- Qwen3 1.7B INT8 uses the bundled CTranslate2 Generator and tokenizers; no torch, transformers or inference server is needed. It uses a short translation-only prompt with cached target instructions, the official non-thinking assistant prefix, greedy decoding, one CPU thread by default (`VRCT_CPU_THREADS=2` restores two), a 1,024-token input limit and 512 output tokens. The 27 October pass may use CUDA when the 3 GiB reserve is available. It rejects missing EOS, runaway repetition, empty/reasoning output and obvious wrong-script output. These checks do not prove semantic accuracy.
-- NLLB remains the default and its sentence/repetition handling is preserved. Switching models releases the previous weights; one shared lock serializes local translation across typed text and speech queues. No provider choices are changed during validation.
-- The 27 October gaming pass measured summed warm translation time for one pass over three synthetic lines, excluding loading and a warm-up: NLLB GPU 0.21 s, CPU one thread 1.74 s, CPU two threads 1.06 s; Hy-MT2 one thread 4.55 s, two threads 2.50 s. Real NLLB/Qwen lifecycle checks matched one English-to-Vietnamese CPU/CUDA answer per model and fell back to CPU under injected low-memory telemetry; those lifecycle timings include loading. Runtime CUDA/OOM failures are covered by fake-runtime tests. These are component checks, not end-to-end latency or game FPS. Load, warm wall/CPU timings and limitations are separated in [LATENCY_REPORT.md](LATENCY_REPORT.md).
-- Both new downloads passed full SHA-256 checks and real CPU inference. Qwen translated the short EN/ZH/VI examples and basic EN→JA/KO/YUE samples, but wording and Cantonese naturalness still need human review. The selected 1.7B model is an alternative, not a latency improvement. See LATENCY_REPORT.md.
+- Hy-MT2 1.8B Q4_K_M (Tencent, Apache-2.0, GGUF revision `a0c709d9`, SHA-256 `dc5f44fc…6699`) is an optional translator through llama.cpp 0.3.36, greedy decoding and Tencent's own prompt; CPU or GPU offload when the runtime supports it and the device budget allows. On 31 local lines it kept meaning better than NLLB and Qwen2.5 3B Q4, at a median 914 ms versus NLLB's 330 ms and about twice the CPU. NLLB stays the default. Qwen2.5 3B was slower and left Chinese untranslated, so it is not offered.
+- Active local translators now include Index-Translate 2B, Hy-MT3 1.8B and Hy-MT3 7B alongside NLLB and Hy-MT2. The Local Model dialog offers Manual/Presets tabs and Local device Auto/GPU/CPU: Auto keeps the 3 GiB reserve, GPU skips it while still requiring CUDA support and the model budget, and CPU forces CPU. Qwen3 1.7B and Qwen3.8 27B were removed from the active list on 29 December 2026; existing files retain cleanup-only cards.
+- Translation keeps mixed-in English words in parentheses after their translation for non-English main-language sentences (for example `我爱money` -> `tôi yêu tiền(money)`); English-target translations are not parenthesized. Prompts for chat_service, Hy-MT and Index request this and `vrc.translate.keep_english_parentheses` applies it to every translator including NLLB; target-language script checks ignore parenthetical English words.
+- Qwen3 1.7B INT8 was a CTranslate2 Generator/tokenizer translator with a non-thinking prompt, greedy decoding, 1,024-token input limit and 512 output tokens. It is retained here as historical evidence only; it was removed on 29 December 2026 and is no longer an active choice.
+- NLLB remains the default and its sentence/repetition handling is preserved. Translation output is checked against the target language script. Switching models releases the previous weights; one shared lock serializes local translation across typed text and speech queues. No provider choices are changed during validation.
+- The 27 October gaming pass measured summed warm translation time for one pass over three synthetic lines, excluding loading and a warm-up: NLLB GPU 0.21 s, CPU one thread 1.74 s, CPU two threads 1.06 s; Hy-MT2 one thread 4.55 s, two threads 2.50 s. Historical real NLLB/Qwen lifecycle checks matched one English-to-Vietnamese CPU/CUDA answer per model and fell back to CPU under injected low-memory telemetry; runtime CUDA/OOM failures are covered by fake-runtime tests. These are component checks, not end-to-end latency or game FPS. Load, warm wall/CPU timings and limitations are separated in [LATENCY_REPORT.md](LATENCY_REPORT.md).
+- Historical Qwen downloads passed full SHA-256 checks and real CPU inference, but Qwen was removed from the active list on 29 December 2026; Qwen3 1.7B is no longer offered.
 - PhoWhisper Small is also integrated for Vietnamese hearing, with CPU INT8 and one thread by default (`VRCT_CPU_THREADS=2` for two). Two existing Vietnamese recordings matched their reference words (case aside) in forced-Vietnamese and Auto modes. Forced decoding took about 2.1–2.4 seconds and Auto 3.6–4.2 seconds in this small replay. Other accents, mixed-language speech and live microphone conditions are unverified.
 - Mainland-China connectivity, fresh-machine installation, broad translation quality and controlled game-contention testing remain outstanding.
 - Speaker identification remains deferred as recorded in [ROADMAP.md](ROADMAP.md).

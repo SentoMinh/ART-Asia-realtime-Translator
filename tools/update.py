@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BRANCH = "main"
 FETCH_TIMEOUT_S = 8       # longer than this and the window opens without the check
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+LLAMA_INDEX = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
 
 
 class GitError(Exception):
@@ -54,9 +55,11 @@ def install(root: Path) -> str:
     python = root / ".venv-app" / "Scripts" / "python.exe"
     uv = shutil.which("uv") or str(root / ".tools" / "boot" / "Scripts" / "uv.exe")
     if not python.exists() or not Path(uv).exists():
-        return "; new libraries are needed: uv pip install --python .venv-app\\Scripts\\python.exe -r requirements.txt"
+        return ("; new libraries are needed: uv pip install --python .venv-app\\Scripts\\python.exe "
+                f"-r requirements.txt --extra-index-url {LLAMA_INDEX}")
     try:
-        done = subprocess.run([uv, "pip", "install", "--python", str(python), "-r", "requirements.txt"],
+        done = subprocess.run([uv, "pip", "install", "--python", str(python), "-r", "requirements.txt",
+                               "--extra-index-url", LLAMA_INDEX],
                               cwd=root, capture_output=True, text=True, timeout=600, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return "; installing the new libraries failed"

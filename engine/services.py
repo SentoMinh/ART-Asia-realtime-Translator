@@ -60,7 +60,7 @@ SERVICES = {s.id: s for s in (
     Service("custom", "Custom domain", "", "", "whisper", ""),
 )}
 HEARING = TRANSLATING = ("local", "custom")
-FIELDS = ("url", "key", "hear_model", "translate_model", "name", "legacy_provider")
+FIELDS = ("url", "key", "hear_model", "translate_model", "name", "legacy_provider", "device")
 
 
 def is_custom(service: str) -> bool:
@@ -134,7 +134,6 @@ def catalog(service: str) -> list[str]:
 
 def save(service: str, *, models: list[str] | None = None, **values: str) -> None:
     """Stores the given fields of one service ("" removes a field: back to the default)."""
-    global _cache
     data = dict(saved())
     entry = dict(data.get(service) or {})
     for field, value in values.items():
@@ -147,8 +146,10 @@ def save(service: str, *, models: list[str] | None = None, **values: str) -> Non
             entry.pop(field, None)
     if models is not None:
         entry["models"] = list(dict.fromkeys(m for m in models if isinstance(m, str) and m))
+        known = SERVICES.get(service)
+        url = entry.get("url") or (getattr(known, "url", "") if known and service != "local" else "")
         entry["models_credentials"] = hashlib.sha256(
-            (entry.get("url", "") + "\0" + entry.get("key", "")).encode()).hexdigest()
+            (url + "\0" + entry.get("key", "")).encode()).hexdigest()
     data[service] = entry
     _write(data)
 
@@ -292,17 +293,21 @@ def check(service: str, url: str = "", key: str = "", http=None, *, use_saved: b
         return False, "no address yet"
     if not key and not is_custom(service):
         return False, "no key yet"
-    if http is None:
+    client = http
+    if client is None:
         import httpx
         timeout = 60 if is_custom(service) else 8
-        http = httpx.Client(timeout=timeout)
+        client = httpx.Client(timeout=timeout)
     # OpenRouter shows its model list to anyone; its /key page needs a working key
     page = "key" if service == "openrouter" else "models"
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     try:
-        answer = http.get(f"{url}/{page}", headers=headers)
+        answer = client.get(f"{url}/{page}", headers=headers)
     except Exception as error:
         return False, f"can't be reached: {error}"
+    finally:
+        if client is not http:
+            client.close()
     if answer.status_code == 200:
         return True, "the key works" if key else "the address works"
     if answer.status_code == 404 and is_custom(service):
@@ -337,26 +342,19 @@ def fetch_models(service: str = "custom", url: str = "", key: str = "", http=Non
     except Exception as error:
         raise OSError(f"invalid JSON from /models: {error}") from error
 
-    models: list[str] = []
+    raw_list = body
     if isinstance(body, dict):
         raw_list = body.get("data") or body.get("models") or []
-        if isinstance(raw_list, list):
-            for item in raw_list:
-                if isinstance(item, dict):
-                    mid = item.get("id") or item.get("name")
-                    if mid:
-                        models.append(str(mid))
-                elif isinstance(item, str) and item:
-                    models.append(item)
-    elif isinstance(body, list):
-        for item in body:
+    models: set[str] = set()
+    if isinstance(raw_list, list):
+        for item in raw_list:
             if isinstance(item, dict):
                 mid = item.get("id") or item.get("name")
                 if mid:
-                    models.append(str(mid))
+                    models.add(str(mid))
             elif isinstance(item, str) and item:
-                models.append(item)
-    return sorted(list(dict.fromkeys(models)))
+                models.add(item)
+    return sorted(models)
 
 
 def missing(service: str) -> str:

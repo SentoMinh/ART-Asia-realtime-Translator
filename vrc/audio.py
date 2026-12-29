@@ -38,9 +38,18 @@ def to_level(samples: np.ndarray) -> float:
     return min(max(1 - 20 * math.log10(rms) / FLOOR_DB, 0.0), 1.0)
 
 
+def stereo_samples(data: bytes) -> np.ndarray:
+    """View complete float32 stereo frames, ignoring an incomplete trailing frame."""
+    return np.frombuffer(data, dtype=np.float32, count=len(data) // 8 * 2).reshape(-1, 2)
+
+
 def stereo_to_mono(data: bytes) -> np.ndarray:
-    samples = np.frombuffer(data[:len(data) - len(data) % 8], dtype=np.float32)
-    return samples.reshape(-1, 2).mean(axis=1)
+    samples = stereo_samples(data)
+    # Two channels need only one addition and scaling, not a general axis reduction.
+    mono = samples[:, 0] + samples[:, 1]
+    mono += 0.0  # Match mean's positive-zero accumulator, including two negative zeros.
+    mono *= 0.5
+    return mono
 
 
 class _Source:
@@ -82,6 +91,12 @@ class GameAudio(_Source):
 
     def stop(self) -> None:
         self._tap.stop()
+
+    def is_process_specific(self) -> bool | None:
+        """False if proctap fell back to system-wide capture; None when unknown."""
+        native = getattr(getattr(self._tap, "_backend", None), "_native", None)
+        check = getattr(native, "is_process_specific", None)
+        return bool(check()) if callable(check) else None
 
 
 def _wasapi_inputs() -> list[tuple[int, dict]]:

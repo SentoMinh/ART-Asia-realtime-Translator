@@ -4,13 +4,53 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
+> **Release status:** the latest published GitHub release is **v1.3.2**. The local `dist/1.3.1/` build is older and preserved.
+
 ## What it does
 
-- **Hears other players** from VRChat or a selected audio output and shows their speech plus translations in a scrolling chat log.
+- **Hears other players** from VRChat, a selected audio output, or several applications (Windows 11) and shows their speech plus translations in a scrolling chat log.
 - **Hears your microphone**, translates what you say, and sends it to the VRChat chatbox.
 - **Translates typed text** and sends it with the current language choices.
 - **Mixes a running app's music** into your microphone on Windows 11 with the optional mixer.
 - **Shows the chat log on your wrist** when SteamVR is running.
+
+## Multiple application audio (source, Windows 11)
+
+Settings → Sound → **Monitor source** can capture VRChat, one playback device, or up to
+8 running applications. Each selected application is transcribed separately —
+one app's detector state, pause, unknown-language announcements and repeated-line history
+never mixes with another. Subtitle rows show the application name; microphone priority,
+ordered chatbox output, the 144-character limit and the existing shared translation
+budget are unchanged. Application capture and playback-device capture are exclusive.
+
+Use the speaker button beside a selected application to mute its translation input.
+The application stays selected and its Windows sound keeps playing. Click again to
+resume; the mute choice is saved. The application picker and action buttons use
+separate rows, with scrolling available when the Settings window is very narrow.
+
+Choose an application by its executable path, so restarting the app keeps the choice
+without trusting a reused PID (verified with Windows process creation timestamps).
+Overlapping parent/child process trees are deduplicated so a child app is not captured
+twice. Applications must be running and capture process-specifically; otherwise the
+status names the missing app instead of recording all system sound. Process-specific
+capture requires Windows 11, like the music mixer. Calibration works with exactly one
+active application and shows a clear message when several are active.
+
+This is source behavior. Live application-audio capture quality, Windows 10 and packaged
+builds were not exercised for this change.
+
+## What's new in 1.3.2
+
+- **Mixed Mandarin–English speech keeps both languages**: English names, game terms and mixed lines are no longer cut away by a single-language label.
+- **Real replies that mention “thanks for watching”** are no longer mistaken for a video sign-off and deleted.
+- **A repeated long sentence** is no longer suppressed as a music loop.
+- **Hearing diagnostics** now record why a sentence ended and why a line was rejected in `engine.log`.
+- **Language checks follow the selected source languages**: recognized text containing an unselected script is rejected, with one retry in the selected languages for suspect multi-language Auto results. Confident speech in an unselected language is shown as a `【Speaking ...】` notice instead of being translated; unselected microphone speech is rejected.
+- **Translation output checks guard the target script**: unselected-script output is rejected, with quoted foreign words allowed.
+- **Mixed English words stay visible**: in a Chinese, Vietnamese or other non-English sentence, original English words are kept beside their translation in parentheses, e.g. `我爱money` -> `tôi yêu tiền(money)`; English-target translations are not parenthesized.
+- **Local model choices updated**: Index-Translate 2B and Hy-MT3 1.8B/7B are available alongside NLLB and Hy-MT2; removed Qwen3 1.7B and Qwen3.8 27B keep cleanup cards. The Local Model dialog offers **Manual** and **Presets** tabs and a **Local device** Auto/GPU/CPU selector.
+- **App updates contact GitHub only**: the update mirror override was removed. Model downloads still use Hugging Face with HF-Mirror fallback.
+- **Engine and UI fixes** improve GPU selection, local-hearing fallback, model-queue handling, VAD calibration, monitor/Settings responsiveness and API-key redaction.
 
 ## What's new in 1.2.0
 
@@ -55,7 +95,7 @@ The VRChat status light and tooltip show whether the game and OSC were found.
 Local models are selected by default:
 
 - **Hearing:** Whisper large-v3-turbo (NVIDIA) or Whisper turbo · Vulkan (AMD), with SenseVoice and PhoWhisper alternatives.
-- **Translating:** NLLB-200, with Qwen3 1.7B and Hy-MT2 1.8B as alternatives.
+- **Translating:** NLLB-200, with Index-Translate 2B, Hy-MT3 1.8B and Hy-MT2 1.8B as alternatives. More models are in **Settings → Models**.
 
 Whisper large-v3-turbo and NLLB-200 are marked **Recommended**. The GPU build that does not match the PC is disabled. Chosen models are equipped immediately; downloads continue in the background.
 
@@ -91,17 +131,34 @@ The manual does not cover the three window-control buttons, and highlighted cont
 
 ### Local models
 
+The app's speech and target languages are English, Chinese (Mandarin), Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian and Thai.
+
 | Model | Job | Notes |
 |---|---|---|
-| Whisper large-v3-turbo | Hearing | Fast NVIDIA option; the six app languages. |
+| Whisper large-v3-turbo | Hearing | Fast NVIDIA option; app languages including Thai. |
 | Whisper turbo · Vulkan (AMD) | Hearing | whisper.cpp/Q5; Vulkan-compatible AMD GPUs. |
 | SenseVoice Small | Hearing | Lightweight CPU option; no Vietnamese. |
 | PhoWhisper Small | Hearing | Vietnamese specialist; CPU. |
 | NLLB-200 CTranslate2 | Translation | Low-latency default; CPU or CUDA when the game reserve allows. |
-| Qwen3 1.7B INT8 | Translation | Optional CPU/CUDA language model; slower than NLLB. |
-| Hy-MT2 1.8B | Translation | Optional CPU translator; better wording on a small test, slower than NLLB. |
+| Hy-MT2 1.8B | Translation | Optional translator; CPU or GPU when llama.cpp GPU offload is available and the device budget allows. Better wording on a small test, slower than NLLB. |
+| Index-Translate 2B (Q4_K_M) | Translation | Optional low-latency translator from the December 2026 local replay; CPU/CUDA when the game reserve allows. |
+| Hy-MT3 1.8B (Q4_K_M) | Translation | Optional compact translator from the December 2026 local replay; CPU/CUDA when the game reserve allows. |
+| Hy-MT3 7B (Q4_K_M) | Translation | Optional higher-quality translator from the December 2026 local replay; needs more RAM and CPU time. |
 
-Model downloads resume after interruptions, are checked before use, and can be deleted from **Settings → Models**. Hugging Face downloads fall back to HF-Mirror when the original connection fails.
+Model downloads resume after interruptions, are checked before use, and can be deleted from **Settings → Models**. Hugging Face downloads fall back to HF-Mirror when the original connection fails. Local Qwen models are no longer offered; existing files remain available for cleanup in Settings → Models.
+
+**Local Model dialog:** Open **Settings → Models → Local Model → Set up…**. The dialog has two tabs:
+
+- **Manual:** every local hearing and translation model with its own download, use, and delete controls.
+- **Presets:** ready-made setups for **Low-end PC** (SenseVoice Small + NLLB-200), **Mid-range PC** (Whisper turbo + Hy-MT3 1.8B), and **High-end PC** (Whisper turbo + Hy-MT3 7B). Applying a preset selects its models, activates ready ones, and downloads missing ones in the background.
+
+The same dialog has **Local device**: **Auto (recommended)**, **GPU**, and **CPU**:
+
+- **Auto** uses the GPU only when the model and the 3 GiB VRChat reserve fit in VRAM.
+- **GPU** prefers the GPU even when the 3 GiB reserve is not free; it still falls back to CPU if CUDA cannot run the model.
+- **CPU** always uses the processor.
+
+Changing the device releases resident local translation weights so the next local model load uses the selected device.
 
 ### Services/API
 
@@ -124,7 +181,7 @@ Speech and typed text are sent only to the service selected under **Settings →
 - **No subtitles:** check the speaker button and subtitle source, then the voice detector setting.
 - **No translation:** open `engine.log`; check the selected service, URL/key and model names. Use **Connect** or **Fetch models** in Settings.
 - **Music is silent:** see [Music setup](MUSIC_SETUP.md). Selected-app music requires Windows 11.
-- **Update check cannot reach GitHub:** set `VRCT_UPDATE_API` to a compatible mirror; see the notes below.
+- **Update check cannot reach GitHub:** app updates contact GitHub only; transfer a release manually if GitHub is unreachable.
 
 Optional environment overrides:
 
@@ -132,9 +189,8 @@ Optional environment overrides:
 |---|---|
 | `VRCT_NO_UPDATE=1` | Skip the source updater used by `run_ui.bat`. |
 | `VRCT_CPU_THREADS=2` | Use two local-inference threads instead of one. |
-| `VRCT_LOCAL_DEVICE=cpu` | Keep local translation on the CPU. |
+| `VRCT_LOCAL_DEVICE=cpu` | Override the Local device setting (`cpu`, `gpu`, or `auto`). |
 | `VRCT_PROCESS_PRIORITY=normal` | Do not lower the process priority while gaming. |
-| `VRCT_UPDATE_API=url` | Add a GitHub-release mirror; `{source}` is replaced with the repository. |
 | `VRCT_VR_DIAGNOSTICS=1` | Add VR timing/input-loss summaries to `engine.log`. |
 
 ## Build from source
@@ -187,11 +243,11 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.2.0 `
-  -MixerBuild .tools\apo-prototype-10
+powershell -File tools\build.ps1 -DistPath dist\1.3.2 `
+  -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.2.0 `
-  -MixerBuild .tools\apo-prototype-10
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.2 `
+  -MixerBuild <validated-mixer-dir>
 ```
 
 The first command creates the one-file EXE; `-Folder` creates the extractable folder and a ZIP. Build outputs are copied to `dist\`.
@@ -199,9 +255,9 @@ The first command creates the one-file EXE; `-Folder` creates the extractable fo
 Check the packaged program with isolated settings:
 
 ```powershell
-$env:APPDATA = "$PWD\.tools\selfcheck\appdata"
-$env:LOCALAPPDATA = "$PWD\.tools\selfcheck\localappdata"
-.\dist\1.2.0\VRChat-Translator.exe --selfcheck
+$env:APPDATA = "$PWD\selfcheck\appdata"
+$env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
+.\dist\1.3.2\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 
@@ -212,7 +268,7 @@ Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 3. Build the EXE and folder ZIP; pass the validated native mixer directory.
 4. Run the packaged `--selfcheck` with isolated AppData.
 5. Generate `SHA256SUMS.txt` and update README/release notes.
-6. Export committed source with `tools/export_public.py` into a **clean** public checkout. The export excludes `tests/`, `bench/`, `updates/` and the relay configuration.
+6. Export committed source with `tools/export_public.py` into a **clean** public checkout. The export excludes tests and other private development files.
 7. Commit/tag `v<version>` in the public repository and upload the assets with GitHub Releases.
 
 Never run `tools/export_public.py` against a populated checkout with local files you want to keep: it removes files that are not part of the committed export.

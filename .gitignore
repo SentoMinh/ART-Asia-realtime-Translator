@@ -8,6 +8,11 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
+# local tool/editor state (never part of the app)
+.obsidian/
+.wrangler/
+.superpowers/
+
 # build output (the zip goes to the GitHub release, not into git)
 build/
 dist/

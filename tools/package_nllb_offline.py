@@ -26,7 +26,7 @@ replaced, the old folder is preserved as nllb-backup-... in the model cache.
 Target: %LOCALAPPDATA%\VRChat-Translator\local-model\nllb
 If copying fails, close ART and try again; keep the error message for diagnosis.
 
-This is the exact pinned CPU INT8 model used by ART v0.12.3. An existing ART build
+This is the exact pinned CPU INT8 model used by ART's local NLLB option since v0.12.3. An existing ART build
 with NLLB support is required. This package contains model files, not the app.
 Installation and local translation never contact Hugging Face. Obtaining the ZIP
 still requires a working download or file-transfer route; no mainland-China network

@@ -241,6 +241,7 @@ class VrDialog(QDialog):
             self._redraw.start()
 
     def show_preview(self) -> None:
+        self.preview_panel.log.set_expressive(self.display.panel.log._expressive)
         look = (self.settings.font_px, self.display.panel.log._look[1], self.settings.backdrop)
         if look != self._preview_look:
             self._preview_look = look

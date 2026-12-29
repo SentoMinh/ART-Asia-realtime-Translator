@@ -8,7 +8,7 @@ from ctypes import wintypes
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout,
+from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
                                QToolButton, QToolTip, QVBoxLayout, QWidget)
 
@@ -23,7 +23,14 @@ from .language_picker import LanguagePicker
 from .overlay_backdrop import CLICK_THROUGH_BELOW, OverlayBackdrop
 from .settings_window import SettingsWindow
 from .widgets import DialogPanel, LevelBar
-from vrc.audio import input_devices, output_devices
+try:
+    from vrc.audio import input_devices, output_devices
+except ImportError:      # numpy missing: the window still works, without sound
+    def input_devices() -> list[str]:
+        return []
+
+    def output_devices() -> list[str]:
+        return []
 from vrc.chatbox import vrchat_window_origin
 
 GRIP = 6          # px along every edge and corner that resize the window
@@ -128,6 +135,7 @@ class MainWindow(QWidget):
         self.settings = settings.clean()
         self._save = save
         self._dialog: SettingsWindow | None = None
+        self._settings_dialog_shown = False
         self._notice = None
         self._tour = None
         self._music_dialog = None
@@ -316,16 +324,22 @@ class MainWindow(QWidget):
         choices.extend((name, name.removesuffix(" [Loopback]")) for name in devices)
         if selected and selected not in devices:
             choices.append((selected, f"{selected} ({tr('Unavailable')})"))
+        mode = getattr(self.settings, "monitor_mode", "vrchat")
         for value, label in choices:
             action = menu.addAction(label)
             action.setCheckable(True)
-            action.setChecked(value == selected)
+            checked = value == selected if microphone else (mode != "apps" and value == selected)
+            action.setChecked(checked)
             action.setData(value)
             action.setEnabled(not value or value in devices)
             action.triggered.connect(lambda _checked=False, value=value: self._audio_picked(setting, value))
 
     def _audio_picked(self, setting: str, device: str) -> None:
-        setattr(self.settings, setting, device)
+        if setting == "speaker_device":
+            self.settings.speaker_device = device
+            self.settings.monitor_mode = "device" if device else "vrchat"
+        else:
+            setattr(self.settings, setting, device)
         self.settings_changed()
 
     def _build_lang_row(self) -> QWidget:
@@ -540,8 +554,19 @@ class MainWindow(QWidget):
             self._dialog.changed.connect(self.settings_changed)
         self._dialog.sync()
         self._dialog.show()
+        self._settings_dialog_shown = True
         self._dialog.raise_()
         self._dialog.activateWindow()
+
+    def _sync_settings_dialog(self) -> None:
+        dialog = self._dialog
+        if dialog is None:
+            return
+        if dialog.isVisible():
+            self._settings_dialog_shown = True
+        elif self._settings_dialog_shown:
+            return
+        dialog.sync()
 
     def _local_model_arrived(self, problem: str) -> None:
         """Activate the downloaded model, including when its setup window was closed."""
@@ -561,8 +586,7 @@ class MainWindow(QWidget):
             if getattr(self.settings, setting, None) != value:
                 setattr(self.settings, setting, value)
                 self.settings_changed()
-        if self._dialog:
-            self._dialog.sync()
+        self._sync_settings_dialog()
 
     def _on_switch_requested(self, category: str, failed_service: str, reason: str = "") -> None:
         if getattr(self, "_switch_dialog", None) is not None and self._switch_dialog.isVisible():
@@ -602,8 +626,7 @@ class MainWindow(QWidget):
                 self.backend.current_hearing_model = model_name
                 self.backend.setting_switched.emit("hearing_model", model_name)
             self.backend.setting_switched.emit("hearing", service)
-        if self._dialog:
-            self._dialog.sync()
+        self._sync_settings_dialog()
 
     def _open_local_model_download(self) -> None:
         self._open_settings_models()
@@ -677,6 +700,7 @@ class MainWindow(QWidget):
             self._dialog.close()
             self._dialog.deleteLater()
             self._dialog = None
+            self._settings_dialog_shown = False
             if visible:
                 self.open_settings()
                 self._dialog.nav.setCurrentRow(page)
@@ -691,8 +715,7 @@ class MainWindow(QWidget):
     def settings_changed(self) -> None:
         self.settings.clean()
         self._apply()
-        if self._dialog:
-            self._dialog.sync()
+        self._sync_settings_dialog()
         self.backend.apply_settings(self.settings)
         self._refresh_send_target()
         self._save_settings()
@@ -709,9 +732,11 @@ class MainWindow(QWidget):
         self._toggle_look(self.vad_button, "wave", s.vad_on, "Voice detector")
         self.mic_bar.set_active(s.mic_on)
         self.speaker_bar.set_active(s.subtitles_on)
+        monitor_value = (f"{tr('Applications')} ({len(s.monitor_apps)})" if s.monitor_mode == "apps"
+                         else s.speaker_device if s.monitor_mode == "device" else "VRChat")
         for button, label, value in (
                 (self.mic_device_button, "Microphone input", s.mic_device or tr("Windows default")),
-                (self.speaker_device_button, "Subtitle audio source", s.speaker_device or "VRChat")):
+                (self.speaker_device_button, "Subtitle audio source", monitor_value)):
             tip = f"{tr(label)}: {value}"
             button.setToolTip(tip)
             button.setAccessibleName(tip)
@@ -726,6 +751,7 @@ class MainWindow(QWidget):
         # the background darkness is the only background there is: no boxes behind the rows or
         # the buttons, so at a low setting only the letters show, with a shadow to stay readable
         self.log.set_look(s.font_px, s.show_original, s.backdrop < SHADOW_BELOW)
+        self.log.set_expressive(s.expressive_subtitles)
         on_top = bool(self.windowFlags() & Qt.WindowStaysOnTopHint)
         if on_top != s.always_on_top:
             visible = self.isVisible()
@@ -848,7 +874,7 @@ class MainWindow(QWidget):
             TourStep(self.send_button, tr("Send"),
                      tr("Sends your typed message. The arrow beside it chooses the language it is translated into.")),
             TourStep(self.send_lang_button, tr("Send language"),
-                     tr("Pick the language your typed text is translated into.")),
+                     tr("Pick the language your typed text is translated into")),
             TourStep(self.pin_button, tr("Always on top"),
                      tr("Keeps the window above the game. Needs VRChat in windowed or borderless mode.")),
             TourStep(self.gear_button, tr("Settings"),

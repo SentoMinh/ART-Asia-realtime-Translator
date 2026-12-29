@@ -1,12 +1,8 @@
 """Download application releases from GitHub and apply them on the next start.
 
 Source checkouts update through tools/update.py instead. Provider credentials are never
-used to check for or download application updates.
-
-Mirrors: VRCT_UPDATE_API holds one or more extra release addresses separated by commas or
-semicolons; `{source}` in them is replaced by the repository. They are asked after GitHub,
-for networks where GitHub cannot be reached (mainland China without a VPN). A mirror must
-answer with the same JSON as GitHub's /releases/latest and name its own download link there.
+used to check for or download application updates. Updates are fetched only from GitHub's
+official release API and asset URLs; no third-party update mirror is contacted.
 """
 from __future__ import annotations
 
@@ -17,22 +13,62 @@ import re
 import subprocess
 import sys
 import threading
+from contextlib import closing
 from pathlib import Path
+from urllib.parse import urlsplit
 
 log = logging.getLogger("engine.update")      # written to engine.log with the engine's lines
 
 DEFAULT_LATEST = "https://api.github.com/repos/{source}/releases/latest"
-MIRROR_ENV = "VRCT_UPDATE_API"                # e.g. https://mirror.example/latest
 
 
-def release_urls(source: str) -> list[str]:
-    """Where the release is asked for: GitHub first, then the mirrors set on this PC."""
-    urls = [DEFAULT_LATEST.format(source=source)]
-    for piece in re.split(r"[,;\s]+", os.environ.get(MIRROR_ENV, "")):
-        url = piece.strip().replace("{source}", source)
-        if url and url not in urls:
-            urls.append(url)
-    return urls
+def https_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        return parsed.scheme == "https" and bool(parsed.hostname) and not (parsed.username or parsed.password)
+    except ValueError:
+        return False
+
+
+class DownloadError(OSError):
+    """A network failure, kept separate from local file errors so only downloads retry."""
+
+
+def download_chunks(http, link, headers):
+    try:
+        with http.stream("GET", link, headers=headers) as stream:
+            if stream.status_code != 200:
+                log.warning("the update file could not be downloaded (%s): %s", stream.status_code, link)
+                return
+            yield from stream.iter_bytes(1 << 20)
+    except Exception as error:
+        raise DownloadError(f"update download failed: {link}") from error
+
+
+def asset_checksum(http, headers, release, asset) -> str:
+    digest = str(asset.get("digest") or "").lower().removeprefix("sha256:")
+    if digest:
+        return digest
+    manifest = next((item for item in release.get("assets") or []
+                     if isinstance(item, dict) and item.get("name") == "SHA256SUMS.txt"), None)
+    if manifest is None:
+        return ""
+    url = str(manifest.get("browser_download_url") or "")
+    if not https_url(url):
+        return ""
+    try:
+        answer = http.get(url, headers=headers)
+        if answer.status_code != 200:
+            return ""
+        matches = []
+        for line in answer.text.splitlines():
+            match = re.fullmatch(r"([0-9a-fA-F]{64}) [ *](.+)", line)
+            if match and match[2] == asset.get("name"):
+                matches.append(match[1].lower())
+        return matches[0] if len(matches) == 1 else ""
+    except Exception:
+        log.warning("the update checksum manifest could not be read from %s", url)
+        return ""
 
 
 def program_file() -> Path | None:
@@ -140,27 +176,24 @@ class Updater:
             log.exception("looking for an update failed")
 
     def release(self, http, headers: dict, source: str) -> dict | None:
-        """The newest release GitHub (or a mirror named in VRCT_UPDATE_API) describes."""
-        urls = release_urls(source)
-        for number, url in enumerate(urls):
-            try:
-                answer = http.get(url, headers=headers)
-            except Exception as error:                  # no route, TLS refused, timeout
-                log.warning("no answer from %s: %s", url, error)
-                continue
-            if answer.status_code != 200:
-                log.warning("%s answered %s", url, answer.status_code)
-                continue
-            try:
-                release = answer.json()
-            except ValueError:
-                log.warning("%s did not answer with a release", url)
-                continue
-            if isinstance(release, dict):
-                if number:
-                    log.info("the newer version was found on the mirror %s", url)
-                return release
+        """The newest release GitHub describes."""
+        url = DEFAULT_LATEST.format(source=source)
+        try:
+            answer = http.get(url, headers=headers)
+        except Exception as error:                  # no route, TLS refused, timeout
+            log.warning("no answer from %s: %s", url, error)
+            return None
+        if answer.status_code != 200:
+            log.warning("%s answered %s", url, answer.status_code)
+            return None
+        try:
+            release = answer.json()
+        except ValueError:
             log.warning("%s did not answer with a release", url)
+            return None
+        if isinstance(release, dict):
+            return release
+        log.warning("%s did not answer with a release", url)
         return None
 
     def check(self) -> str:
@@ -192,8 +225,12 @@ class Updater:
             log.warning("the %s release has no program file attached to download", version)
             return ""
         size = int(asset.get("size") or 0)
-        expected = str(asset.get("digest") or "").lower().removeprefix("sha256:")
+        expected = asset_checksum(http, headers, release, asset)
         new = beside(self.program, ".new")
+        if size <= 0 or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            log.warning("the %s release needs a positive size and valid SHA-256; update skipped", version)
+            remove(new)
+            return ""
         if new.exists() and new.stat().st_size == size and expected:
             with new.open("rb") as cached:
                 valid = hashlib.file_digest(cached, "sha256").hexdigest() == expected
@@ -202,29 +239,37 @@ class Updater:
                 return version
         remove(new)                             # A stale or damaged pending file must not be applied.
         part = beside(self.program, ".part")
-        digest, received = hashlib.sha256(), 0
-        link = str(asset["browser_download_url"])
-        if not expected:
-            log.warning("the %s release carries no digest; only the size is checked", version)
-        remove(part)
-        try:
-            with http.stream("GET", link, headers=headers) as stream:
-                if stream.status_code != 200:
-                    log.warning("the update file could not be downloaded (%s): %s", stream.status_code, link)
-                    return ""
-                with open(part, "wb") as out:
-                    for chunk in stream.iter_bytes(1 << 20):
+        failure = None
+        for link in self._asset_links(asset):
+            digest, received = hashlib.sha256(), 0
+            remove(part)
+            try:
+                with open(part, "wb") as out, closing(download_chunks(http, link, headers)) as chunks:
+                    for chunk in chunks:
+                        received += len(chunk)
+                        if received > size:
+                            break
                         out.write(chunk)
                         digest.update(chunk)
-                        received += len(chunk)
-        except Exception:
-            remove(part)                        # half a download is of no use; the next start begins again
-            raise
-        if (size and received != size) or (expected and digest.hexdigest() != expected):
-            log.warning("the downloaded update was damaged (%d of %d bytes); it is thrown away", received, size)
-            remove(part)
-            return ""
-        part.replace(new)
-        log.info("version %s downloaded; it starts next time", version)
-        self._on_ready(version)
-        return version
+                if received != size or digest.hexdigest() != expected:
+                    log.warning("the downloaded update from %s was damaged (%d of %d bytes)", link, received, size)
+                    continue
+                part.replace(new)
+            except DownloadError as error:
+                failure = error
+                log.warning("%s", error)
+                continue
+            finally:
+                remove(part)
+            log.info("version %s downloaded; it starts next time", version)
+            self._on_ready(version)
+            return version
+        if failure is not None:
+            raise failure
+        return ""
+
+    @staticmethod
+    def _asset_links(asset):
+        link = str(asset.get("browser_download_url") or "")
+        if https_url(link):
+            yield link

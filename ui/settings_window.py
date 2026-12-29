@@ -11,17 +11,20 @@ from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFormLayout, QFrame,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QProgressBar,
-                               QPushButton, QMessageBox, QScrollArea, QSlider, QStackedWidget, QToolButton, QVBoxLayout,
-                               QWidget)
+                               QPushButton, QMessageBox, QScrollArea, QSizePolicy, QSlider, QStackedWidget,
+                               QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from engine import local_model
 from engine import services      # the online services: names, default models, saved keys
 
 from . import __version__, local_download, theme
 from .backend import AUTO, LANGS, PICK_LANGS
-from .config import BACKDROP_RANGE, FONT_RANGE, VAD_RANGE, Settings
+from .config import BACKDROP_RANGE, FONT_RANGE, VAD_RANGE, VAD_TIMING_FIELDS, Settings
 from .i18n import tr
 from .language_picker import LanguagePicker
+from .redact import redact
+from .vad_timing import VadTimingPanel
+from .monitor_sources import MonitorSourcesPanel
 
 try:
     from vrc.audio import input_devices
@@ -99,8 +102,9 @@ class SettingsWindow(QDialog):
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
         self.settings = settings
+        self._backend = getattr(parent, "backend", None)
         self._panel = None
-        self._service_health = getattr(getattr(parent, "backend", None), "service_health", None)
+        self._service_health = getattr(self._backend, "service_health", None)
         if self._service_health:
             self._service_health.changed.connect(self.show_service_status)
         self.setObjectName("settings")
@@ -173,6 +177,8 @@ class SettingsWindow(QDialog):
                                "misses quiet voices.", self._switch("vad_on")),
             ("Show the original text", "Shows what was heard above its translation.",
              self._switch("show_original")),
+            ("Expressive subtitles", "Add small emojis and keep ? / ! in subtitles and chatbox messages. Based on text, not voice tone.",
+             self._switch("expressive_subtitles")),
             ("Add my own words", "Include the original with typed translations. Microphone messages always include the original on its own line.",
              self._switch("chatbox_original")),
             ("Add Speaker words", "Send other players' translation and original words to your VRChat "
@@ -192,6 +198,9 @@ class SettingsWindow(QDialog):
         ])
         self.mic_device = QComboBox()
         self.mic_device.setMaximumWidth(270)
+        self.mic_device.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.mic_device.setMinimumContentsLength(8)
+        self.mic_device.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.mic_device.addItem(tr("Windows default"), "")
         names = input_devices()
         if settings.mic_device and settings.mic_device not in names:
@@ -202,7 +211,12 @@ class SettingsWindow(QDialog):
             lambda: self._set("mic_device", self.mic_device.currentData()))
         self.restore_detector = QPushButton(tr("Restore detector defaults"))
         self.restore_detector.setCursor(Qt.PointingHandCursor)
+        self.restore_detector.setProperty("settingsBelow", True)
         self.restore_detector.clicked.connect(self._restore_detector)
+        self.vad_timing = VadTimingPanel(settings, getattr(getattr(parent, "backend", None), "speech_engine", None), self)
+        self.vad_timing.changed.connect(self.changed)
+        self.monitor_sources = MonitorSourcesPanel(settings, self)
+        self.monitor_sources.changed.connect(self.changed)
         self._page("Sound", [
             ("Microphone", "The microphone the translator listens to. Pick the same one as in VRChat.",
              self.mic_device),
@@ -215,9 +229,9 @@ class SettingsWindow(QDialog):
              self._slider("mic_vad_sensitivity", (round(VAD_RANGE[0] * 100), round(VAD_RANGE[1] * 100)),
                           "%", scale=100)),
             ("Voice detector", "Higher strictness is not higher recognition accuracy. Restore detection on, "
-                               "microphone 50% and other players 70%. Strictness changes apply after the current sentence.",
+                               "microphone 50%, other players 70%, silence 0.80 s and maximum 12 s. Changes apply after the current sentence.",
              self.restore_detector),
-        ])
+        ], more=[("Monitor source", self.monitor_sources), ("VAD timing", self.vad_timing)])
         self.hearing = self._service_combo("hearing", services.offered(services.HEARING))
         self.translating = self._service_combo("translating", services.offered(services.TRANSLATING))
         self._hearing_desc = QLabel()
@@ -429,6 +443,8 @@ class SettingsWindow(QDialog):
             slider.setValue(shown)
             slider.blockSignals(False)
             value.setText(f"{shown}{unit}")
+        self.vad_timing.sync()
+        self.monitor_sources.sync()
         for service in self._service_status:
             self.show_service_status(service)
         self._update_model_labels()
@@ -615,8 +631,10 @@ class SettingsWindow(QDialog):
         self._local_status.setText(text)
 
     def set_up_local(self, role="hearing") -> None:
-        dialog = LocalModelDialog(self, role=role)
+        dialog = LocalModelDialog(self, role=role, backend=self._backend)
         dialog.selected.connect(self._activate_local)
+        dialog.preset_selected.connect(self._apply_local_preset)
+        dialog.device_changed.connect(lambda: (self._update_model_labels(), self.changed.emit()))
         dialog.removed.connect(lambda _: (self.show_local_status(), self.sync()))
         dialog.close_button.hide()
         self._open_panel(dialog)
@@ -627,6 +645,24 @@ class SettingsWindow(QDialog):
         self.show_local_status()
         self.sync()
 
+    def _apply_local_preset(self, hearing: str, translating: str) -> None:
+        """Activate a preset's ready models and queue the rest; the dialog already saved them."""
+        missing = []
+        for role, model in (("hearing", hearing), ("translating", translating)):
+            if local_model.ready(model=model) and not local_model.missing(model):
+                self._set(role, "local")
+            else:
+                missing.append(model)
+        if missing:
+            download = local_download.shared()
+            if hasattr(download, "start_all"):
+                download.start_all(missing)
+            else:
+                for model in missing:
+                    download.start(model)
+        self.show_local_status()
+        self.sync()
+
     def _chatbox_mode_changed(self) -> None:
         follow = self.chatbox_mode.currentData()
         self.chatbox_languages.setVisible(not follow)
@@ -634,7 +670,8 @@ class SettingsWindow(QDialog):
 
     def _restore_detector(self) -> None:
         defaults = Settings()
-        for name in ("vad_on", "vad_sensitivity", "mic_vad_sensitivity"):
+        self.vad_timing.cancel_all()
+        for name in ("vad_on", "vad_sensitivity", "mic_vad_sensitivity", *VAD_TIMING_FIELDS):
             setattr(self.settings, name, getattr(defaults, name))
         self.sync()
         self.changed.emit()
@@ -694,7 +731,9 @@ class SettingsWindow(QDialog):
         scroll.setObjectName("page")
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # At the smallest width the pre-existing VAD cards set a floor; scrolling keeps every
+        # control reachable instead of hiding the overflow the way ScrollBarAlwaysOff did.
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll.setStyleSheet("QScrollArea#page, QScrollArea#page > QWidget > QWidget "
                              "{ background: transparent; }")
         scroll.setWidget(page)
@@ -708,7 +747,8 @@ class SettingsWindow(QDialog):
         inner.setContentsMargins(18, 10, 18, 10)
         inner.setSpacing(4)
         for title, description, control in rows:
-            row = QHBoxLayout()
+            below = bool(control.property("settingsBelow"))
+            row = QVBoxLayout() if below else QHBoxLayout()
             row.setContentsMargins(0, 6, 0, 6)
             text = QVBoxLayout()
             text.setSpacing(1)
@@ -721,9 +761,16 @@ class SettingsWindow(QDialog):
                 description_label.setObjectName("dim")
                 description_label.setWordWrap(True)
                 text.addWidget(description_label)
-            row.addLayout(text, 1)
-            row.addSpacing(16)
-            row.addWidget(control, 0, Qt.AlignVCenter)
+            if below:
+                # A long action gets its own line so its full label stays readable in a narrow
+                # Sound page instead of forcing the whole scroll area wider.
+                row.addLayout(text)
+                row.addSpacing(4)
+                row.addWidget(control, 0, Qt.AlignLeft)
+            else:
+                row.addLayout(text, 1)
+                row.addSpacing(16)
+                row.addWidget(control, 0, Qt.AlignVCenter)
             control.setAccessibleName(tr(title))
             inner.addLayout(row)
         return card
@@ -903,11 +950,8 @@ class ServiceDialog(QDialog):
         if self._fetch_thread.is_alive() or (error and "timed out" in str(error).lower()):
             self.result.setText(f"✗ {tr('Timed out. Click Fetch models to try again.')}")
         elif error:
-            message = str(error)
             key = self._fetch_credentials[2] or services.setting(self.service, "key")
-            if key:
-                message = message.replace(key, "***")
-            self.result.setText(f"✗ {message} — {tr('Click Fetch models to try again')}")
+            self.result.setText(f"✗ {redact(str(error), key)} — {tr('Click Fetch models to try again')}")
         else:
             models = self._fetch_result.get("models", [])
             self._fetched_models = models
@@ -956,7 +1000,7 @@ class ServiceDialog(QDialog):
 
         QApplication.restoreOverrideCursor()
         ok, text = result_holder.get("res", (False, "error"))
-        self.result.setText(("✓ " if ok else "✗ ") + text)
+        self.result.setText(("✓ " if ok else "✗ ") + redact(text, key))
         if ok and services.is_custom(self.service):
             self.fetch_models()
 
@@ -990,10 +1034,14 @@ def _language_note(model: str) -> str:
 class LocalModelDialog(QDialog):
     """Every local model has its own download, progress and activation controls."""
     selected = Signal(str)
+    preset_selected = Signal(str, str)
+    device_changed = Signal()
     removed = Signal(str)
 
-    def __init__(self, parent=None, download: local_download.LocalDownload | None = None, role="hearing"):
+    def __init__(self, parent=None, download: local_download.LocalDownload | None = None, role="hearing",
+                 backend=None):
         super().__init__(parent)
+        self._backend = backend or getattr(parent, "backend", None)
         self._download = download or local_download.shared()
         self._stopping = False
         self._delete_pending = None
@@ -1011,6 +1059,12 @@ class LocalModelDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(10)
+        layout.addWidget(self._device_card())
+        self.tabs = QTabWidget()
+        self.manual_tab = QWidget()
+        manual_layout = QVBoxLayout(self.manual_tab)
+        manual_layout.setContentsMargins(0, 0, 0, 0)
+        manual_layout.setSpacing(8)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -1034,8 +1088,9 @@ class LocalModelDialog(QDialog):
             details = QVBoxLayout()
             details.setSpacing(4)
             device = ("GPU" if model in ("large-v3-turbo", "whisper-turbo-vulkan") else
-                      "GPU / CPU" if model in ("nllb-200-ct2", "qwen3-1.7b-ct2", "hy-mt2-1.8b",
-                                               "phowhisper-small") else "CPU")
+                      "GPU / CPU" if model in ("nllb-200-ct2", "hy-mt2-1.8b",
+                                               "phowhisper-small",
+                                               "index-translate-2b", "hy-mt3-1.8b", "hy-mt3-7b") else "CPU")
             heading = QLabel(f"{tr('Hearing' if category == 'hearing' else 'Translating')} - {tr(title)} - {device}")
             heading.setWordWrap(True)
             details.addWidget(heading)
@@ -1043,6 +1098,11 @@ class LocalModelDialog(QDialog):
             model_note.setObjectName("dim")
             model_note.setWordWrap(True)
             details.addWidget(model_note)
+            if model in ("hy-mt3-7b",):
+                caution = QLabel(tr("Large model: needs substantial free RAM and may be slow on CPU alongside VRChat."))
+                caution.setObjectName("dim")
+                caution.setWordWrap(True)
+                details.addWidget(caution)
             result = QLabel()
             result.setWordWrap(True)
             details.addWidget(result)
@@ -1102,12 +1162,30 @@ class LocalModelDialog(QDialog):
             self.rows[model] = dict(delete=delete, cancel=cancel, result=result)
         listing.addStretch(1)
         scroll.setWidget(content)
-        layout.addWidget(scroll, 1)
-        footer = QHBoxLayout()
+        manual_layout.addWidget(scroll, 1)
+        manual_footer = QHBoxLayout()
         download_all = self.download_all_button = QPushButton(tr("Download all"))
         download_all.setObjectName("plain")
         download_all.clicked.connect(self.download_all_models)
-        footer.addWidget(download_all, alignment=Qt.AlignLeft)
+        manual_footer.addWidget(download_all, alignment=Qt.AlignLeft)
+        manual_footer.addStretch(1)
+        manual_layout.addLayout(manual_footer)
+        self.tabs.addTab(self.manual_tab, tr("Manual"))
+        self.preset_tab = QWidget()
+        preset_layout = QVBoxLayout(self.preset_tab)
+        preset_layout.setContentsMargins(0, 8, 0, 0)
+        preset_layout.setSpacing(10)
+        self.preset_buttons = {}
+        intro = QLabel(tr("Pick a ready-made setup. Models download in the background."))
+        intro.setObjectName("dim")
+        intro.setWordWrap(True)
+        preset_layout.addWidget(intro)
+        for key, preset in local_model.presets().items():
+            preset_layout.addWidget(self._preset_card(key, preset))
+        preset_layout.addStretch(1)
+        self.tabs.addTab(self.preset_tab, tr("Presets"))
+        layout.addWidget(self.tabs, 1)
+        footer = QHBoxLayout()
         footer.addStretch(1)
         close = self.close_button = QPushButton(tr("Close"))
         close.setObjectName("plain")
@@ -1121,6 +1199,105 @@ class LocalModelDialog(QDialog):
         self.show_state()
         initial = self.rows[local_model.selected(role)]
         (initial["use"] if initial["use"].isEnabled() else initial["action"]).setFocus()
+
+    def _device_card(self) -> QFrame:
+        card = QFrame()
+        card.setObjectName("card")
+        row = QHBoxLayout(card)
+        row.setContentsMargins(18, 10, 18, 10)
+        row.setSpacing(16)
+        text = QVBoxLayout()
+        text.setSpacing(1)
+        title = QLabel(tr("Local device"))
+        title.setObjectName("title")
+        title.setWordWrap(True)
+        text.addWidget(title)
+        note = QLabel(tr("Choose where local hearing and translation run. Auto uses the GPU when "
+                         "it is safe for VRChat; GPU prefers the GPU; CPU always uses the processor."))
+        note.setObjectName("dim")
+        note.setWordWrap(True)
+        text.addWidget(note)
+        row.addLayout(text, 1)
+        self.local_device = QComboBox()
+        self.local_device.addItem(tr("Auto (recommended)"), "")
+        self.local_device.addItem(tr("GPU"), "gpu")
+        self.local_device.addItem(tr("CPU"), "cpu")
+        select_data(self.local_device, services.setting("local", "device"))
+        self.local_device.currentIndexChanged.connect(self._local_device_changed)
+        row.addWidget(self.local_device, 0, Qt.AlignVCenter)
+        return card
+
+    def _preset_card(self, key: str, preset: dict) -> QFrame:
+        card = QFrame()
+        card.setObjectName("card")
+        row = QHBoxLayout(card)
+        row.setContentsMargins(18, 10, 18, 10)
+        row.setSpacing(16)
+        details = QVBoxLayout()
+        details.setSpacing(4)
+        title = QLabel(tr(preset["title"]))
+        title.setObjectName("title")
+        title.setWordWrap(True)
+        details.addWidget(title)
+        hearing = local_model.MODELS[preset["hearing"]][0]
+        translating = local_model.MODELS[preset["translating"]][0]
+        models = QLabel(f"{tr('Hearing')}: {tr(hearing)} ({local_model.gb(local_model.size(preset['hearing']))}) · "
+                        f"{tr('Translating')}: {tr(translating)} ({local_model.gb(local_model.size(preset['translating']))})")
+        models.setObjectName("dim")
+        models.setWordWrap(True)
+        details.addWidget(models)
+        note = QLabel(tr(preset["description"]))
+        note.setObjectName("dim")
+        note.setWordWrap(True)
+        details.addWidget(note)
+        row.addLayout(details, 1)
+        button = QPushButton(tr("Use preset"))
+        button.setObjectName("plain")
+        button.setAccessibleName(f"{tr('Use preset')} - {tr(preset['title'])}")
+        button.clicked.connect(lambda checked=False, key=key: self.apply_preset(key))
+        row.addWidget(button, 0, Qt.AlignVCenter)
+        self.preset_buttons[key] = button
+        return card
+
+    def apply_preset(self, key: str) -> None:
+        preset = local_model.presets().get(key)
+        if not preset:
+            return
+        try:
+            local_model.select(preset["hearing"])
+            local_model.select(preset["translating"])
+        except OSError as error:
+            QMessageBox.warning(self, tr("Could not save"), str(error))
+            return
+        self.preset_selected.emit(preset["hearing"], preset["translating"])
+        self.accept()
+
+    def _local_device_changed(self) -> None:
+        value = self.local_device.currentData() or ""
+        try:
+            services.save("local", device=value)
+        except OSError as error:
+            QMessageBox.warning(self, tr("Could not save"), str(error))
+            self.local_device.blockSignals(True)
+            select_data(self.local_device, services.setting("local", "device"))
+            self.local_device.blockSignals(False)
+            return
+        from engine import local_inference
+        backend = self._backend
+        if backend is None:
+            node = self.parent()
+            while node is not None and backend is None:
+                backend = getattr(node, "backend", None)
+                node = getattr(node, "parent", lambda: None)()
+        reload_device = getattr(backend, "reload_local_device", None) if backend is not None else None
+        if callable(reload_device):
+            reload_device()          # runs on the worker when translations are live
+        else:
+            local_inference.reload_local_device()
+        speech = getattr(backend, "speech_engine", None)
+        if speech is not None and hasattr(speech, "release_local_hearing"):
+            speech.release_local_hearing(reload=True)
+        self.device_changed.emit()
 
     def download_all_models(self) -> None:
         if hasattr(self._download, "start_all"):

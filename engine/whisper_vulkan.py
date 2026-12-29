@@ -11,7 +11,7 @@ import zlib
 import numpy as np
 
 from . import local_model
-from .stt import CHINESE, RATE, Heard, SttError, tidy
+from .stt import CHINESE, MAIN_LANGS, RATE, Heard, SttError, has_han, tidy
 
 MODEL = "whisper-turbo-vulkan"
 log = logging.getLogger(__name__)
@@ -85,7 +85,7 @@ class VulkanWhisper:
                 self._context = None
 
     def transcribe(self, samples, lang, prefer=()) -> Heard:
-        if lang is not None and lang not in ("en", "zh", "yue", "vi", "ja", "ko"):
+        if lang is not None and lang not in MAIN_LANGS:
             raise SttError("Whisper Vulkan language is not supported by this app")
         audio = np.ascontiguousarray(samples, dtype=np.float32)
         if audio.ndim != 1 or not np.isfinite(audio).all():
@@ -95,8 +95,10 @@ class VulkanWhisper:
         with self._lock:
             self.load()
             # Preserve the existing Mandarin/Cantonese distinction before forcing Chinese.
+            # A mixed line that already has Chinese characters keeps its first answer:
+            # forcing Chinese would rewrite the English words.
             text, code = self._run(audio, None if lang == "zh" else lang)
-            if lang == "zh" and code not in CHINESE:
+            if lang == "zh" and code not in CHINESE and not has_han(text):
                 text, code = self._run(audio, "zh")
             return tidy(text, code)
 
@@ -116,5 +118,5 @@ class VulkanWhisper:
                 continue
             if len(raw) / len(zlib.compress(raw)) > 2.6:
                 continue
-            kept.append(raw.decode("utf-8"))
+            kept.append(raw.decode("utf-8", "replace"))
         return "".join(kept).strip(), code

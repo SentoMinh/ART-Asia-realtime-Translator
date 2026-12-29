@@ -189,8 +189,7 @@ class MusicRouter:
                 raise
 
     def _app_audio(self, data, _frames):
-        size = len(data) - len(data) % 8
-        self._music.put(np.frombuffer(data[:size], dtype=np.float32).reshape(-1, 2))
+        self._music.put(audio.stereo_samples(data))
 
     def _play(self, out, frames, _time, _status):
         try:

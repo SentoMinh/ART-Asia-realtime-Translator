@@ -3,7 +3,7 @@
 The app carries runtimes, while Settings downloads each model separately. Pinned files are
 checked against SHA-256 before use and interrupted downloads resume. Whisper turbo uses
 cuBLAS or the separately selected whisper.cpp Vulkan runtime. Every model that can use CUDA
-does so only while the GPU keeps the game's reserve: NLLB, Qwen and Hy-MT2 translate, turbo,
+does so only while the GPU keeps the game's reserve: NLLB, Hy-MT2 and Hy-MT3 translate, turbo,
 PhoWhisper and SenseVoice hear. The CPU is the fallback everywhere. Source installs can use
 faster-whisper's own turbo cache with the NVIDIA packages installed through requirements.txt.
 """
@@ -82,17 +82,21 @@ MODELS = {
     "sensevoice": ("SenseVoice Small", "hearing", "sensevoice", "sherpa_onnx"),
     "phowhisper-small": ("PhoWhisper Small", "hearing", "phowhisper-small", "faster_whisper"),
     "nllb-200-ct2": ("NLLB-200", "translating", "nllb", "ctranslate2"),
-    "qwen3-1.7b-ct2": ("Qwen3 1.7B", "translating", "qwen3-1.7b", "ctranslate2"),
     "hy-mt2-1.8b": ("Hy-MT2 1.8B", "translating", "hy-mt2-1.8b", "llama_cpp"),
+    "index-translate-2b": ("Index-Translate 2B (Q4_K_M)", "translating", "index-translate-2b", "llama_cpp"),
+    "hy-mt3-1.8b": ("Hy-MT3 1.8B (Q4_K_M)", "translating", "hy-mt3-1.8b", "llama_cpp"),
+    "hy-mt3-7b": ("Hy-MT3 7B (Q4_K_M)", "translating", "hy-mt3-7b", "llama_cpp"),
 }
 DESCRIPTIONS = {
     "whisper-turbo-vulkan": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean",
     "large-v3-turbo": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean",
     "sensevoice": "Chinese, Cantonese, English, Japanese, Korean",
     "phowhisper-small": "Vietnamese",
-    "nllb-200-ct2": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean",
-    "qwen3-1.7b-ct2": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean",
-    "hy-mt2-1.8b": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean",
+    "nllb-200-ct2": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian, Thai",
+    "hy-mt2-1.8b": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian, Thai",
+    "index-translate-2b": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian, Thai",
+    "hy-mt3-1.8b": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian, Thai",
+    "hy-mt3-7b": "English, Chinese, Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian, Thai",
 }
 # Languages each model knows in total. DESCRIPTIONS names a sample of them; the rest are
 # written as "+93 languages" so one card stays one card. The translating models are capped
@@ -102,12 +106,49 @@ LANGUAGE_TOTALS = {
     "whisper-turbo-vulkan": 99,
     "sensevoice": 5,
     "phowhisper-small": 1,
-    "nllb-200-ct2": 6,
-    "qwen3-1.7b-ct2": 6,
-    "hy-mt2-1.8b": 6,
+    "nllb-200-ct2": 9,
+    "hy-mt2-1.8b": 9,
+    "index-translate-2b": 9,
+    "hy-mt3-1.8b": 9,
+    "hy-mt3-7b": 9,
 }
 _MODEL_FILES = json.loads((Path(__file__).parent / "assets" / "local_models.json").read_text(encoding="utf-8"))
-REMOVED_MODELS = {"large-v3": ("Whisper large-v3", "whisper-v3")}
+REMOVED_MODELS = {
+    "large-v3": ("Whisper large-v3", "whisper-v3"),
+    "qwen3-1.7b-ct2": ("Qwen3 1.7B", "qwen3-1.7b"),
+    "qwen3.8-27b-gguf": ("Qwen3.8 27B (Q4_K_M)", "qwen3.8-27b"),
+}
+
+
+def presets() -> dict[str, dict[str, str]]:
+    """Ready-made local model choices for the Presets tab."""
+    whisper = "large-v3-turbo" if nvidia_card() else "whisper-turbo-vulkan"
+    return {
+        "low": {
+            "title": "Low-end PC",
+            "hearing": "sensevoice",
+            "translating": "nllb-200-ct2",
+            "description": "Lightest models for weaker CPUs and small VRAM. SenseVoice hears "
+                           "Chinese, Cantonese, English, Japanese and Korean; NLLB translates "
+                           "quickly on CPU or GPU. SenseVoice cannot hear Vietnamese — use Manual "
+                           "if you need it.",
+        },
+        "mid": {
+            "title": "Mid-range PC",
+            "hearing": whisper,
+            "translating": "hy-mt3-1.8b",
+            "description": "Good speed and quality for most gaming PCs with a GPU. Whisper handles "
+                           "the supported languages, and Hy-MT3 1.8B translates with better "
+                           "quality than NLLB while fitting in modest VRAM.",
+        },
+        "high": {
+            "title": "High-end PC",
+            "hearing": whisper,
+            "translating": "hy-mt3-7b",
+            "description": "Best local translation quality for strong GPUs and 16 GB+ VRAM. Uses "
+                           "Whisper plus Hy-MT3 7B; needs more RAM/VRAM and is slower than Mid-range.",
+        },
+    }
 
 
 def extra_languages(model: str) -> int:
@@ -146,7 +187,8 @@ def parts(model: str | None = None) -> tuple[Part, ...]:
     return tuple(Part(**part) for part in _MODEL_FILES[model])
 
 
-CUDA_MODELS = ("nllb-200-ct2", "qwen3-1.7b-ct2", "phowhisper-small")
+CUDA_MODELS = ("nllb-200-ct2", "phowhisper-small", "hy-mt2-1.8b",
+               "index-translate-2b", "hy-mt3-1.8b", "hy-mt3-7b")
 
 
 def shared_gpu_parts() -> tuple[Part, ...]:
@@ -218,7 +260,8 @@ def _owned_files(model: str) -> list[Path]:
     root = folder().absolute()
     if model in REMOVED_MODELS:
         directory = REMOVED_MODELS[model][1]
-        names = ("config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json", "model.bin")
+        names = ("config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json",
+                 "model.bin", "model.gguf")
         return [root / directory / name for name in names] + [root / WAITING / model / name for name in names]
     directory = MODELS[model][2]  # Reject unknown model IDs before touching the filesystem.
     waiting = root / WAITING if model == "large-v3-turbo" else root / WAITING / model

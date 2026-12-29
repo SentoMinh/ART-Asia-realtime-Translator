@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -15,6 +16,12 @@ FONT_RANGE = (12, 32)
 BACKDROP_RANGE = (0, 100)
 MIN_SIZE = (440, 220)
 VAD_RANGE = (0.3, 0.9)    # how sure the voice detector must be that someone talks
+VAD_SILENCE_RANGE = (0.1, 2.0)
+VAD_MAX_RANGE = (2.0, 30.0)
+VAD_TIMING_FIELDS = ("mic_min_silence_s", "mic_max_segment_s",
+                     "speaker_min_silence_s", "speaker_max_segment_s")
+MONITOR_MODES = ("vrchat", "device", "apps")
+MAX_MONITOR_APPS = 8
 
 
 def language_choices(values, fallback, with_auto=False) -> list[str]:
@@ -45,16 +52,23 @@ class Settings:
     ui_lang: str = "en"             # language of the window itself: en | zh | vi
     mic_on: bool = True             # my mic → chatbox
     mic_device: str = ""            # microphone name; "" = the Windows default
-    speaker_device: str = ""        # output device name; "" = VRChat process audio
+    speaker_device: str = ""        # output device name used in "device" mode
+    monitor_mode: str = ""          # other players' audio: VRChat | one output device | apps; "" derives
+    monitor_apps: list[dict] = field(default_factory=list)  # stable executable identities
     subtitles_on: bool = True       # other players → chat log
     vad_on: bool = True             # voice detector
     vad_sensitivity: float = 0.7    # how sure the detector must be that it hears a voice (other players)
     mic_vad_sensitivity: float = 0.5   # the same for my own microphone
+    mic_min_silence_s: float = 0.8
+    mic_max_segment_s: float = 12.0
+    speaker_min_silence_s: float = 0.8
+    speaker_max_segment_s: float = 12.0
     # speech → text: an online service, or "local" (Whisper on this PC); text → text: an online
     # service. New profiles start with Custom domain; only selected models are tried.
     hearing: str = field(default_factory=services.default_service)
     translating: str = field(default_factory=services.default_service)
     show_original: bool = True      # show the heard text above its translation
+    expressive_subtitles: bool = False  # optional text-cue emojis and source ?/! punctuation
     font_px: int = 17
     backdrop: int = 85              # percent; 0 = only the text floats over the game
     always_on_top: bool = True
@@ -70,6 +84,11 @@ class Settings:
     y: int = -1
     w: int = 560
     h: int = 460
+
+    def __post_init__(self) -> None:
+        # Older settings only had speaker_device; it meant a playback device when set.
+        if self.monitor_mode not in MONITOR_MODES:
+            self.monitor_mode = "device" if self.speaker_device else "vrchat"
 
     def spoken_languages(self, microphone: bool) -> list[str]:
         if microphone:
@@ -113,12 +132,41 @@ class Settings:
             self.send_lang = AUTO
         if self.ui_lang not in UI_LANGS:
             self.ui_lang = "en"
+        if self.monitor_mode not in MONITOR_MODES:
+            self.monitor_mode = "device" if self.speaker_device else "vrchat"
+        if self.monitor_mode == "vrchat":
+            self.speaker_device = ""
+        elif self.monitor_mode == "device" and not self.speaker_device:
+            self.monitor_mode = "vrchat"   # a device mode without a device must not fall back silently
+        apps, seen = [], set()
+        for entry in self.monitor_apps if isinstance(self.monitor_apps, list) else []:
+            if isinstance(entry, str):
+                entry = {"id": entry, "name": ""}
+            if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+                continue
+            identity = entry["id"].replace("/", "\\").strip().casefold()
+            if not identity or identity in seen:
+                continue
+            name = entry.get("name") if isinstance(entry.get("name"), str) else ""
+            app = {"id": identity, "name": name.strip() or Path(identity).stem}
+            if entry.get("muted") is True:      # missing or malformed means not muted
+                app["muted"] = True
+            apps.append(app)
+            seen.add(identity)
+            if len(apps) == MAX_MONITOR_APPS:
+                break
+        self.monitor_apps = apps
         if self.hearing not in services.offered(services.HEARING):
             self.hearing = services.default_service()
         if self.translating not in services.offered(services.TRANSLATING):
             self.translating = services.default_service()
         self.vad_sensitivity = min(max(float(self.vad_sensitivity), VAD_RANGE[0]), VAD_RANGE[1])
         self.mic_vad_sensitivity = min(max(float(self.mic_vad_sensitivity), VAD_RANGE[0]), VAD_RANGE[1])
+        for name in VAD_TIMING_FIELDS:
+            silence = name.endswith("min_silence_s")
+            low, high = VAD_SILENCE_RANGE if silence else VAD_MAX_RANGE
+            value = float(getattr(self, name))
+            setattr(self, name, min(max(value, low), high) if math.isfinite(value) else (0.8 if silence else 12.0))
         self.font_px = min(max(int(self.font_px), FONT_RANGE[0]), FONT_RANGE[1])
         self.backdrop = min(max(int(self.backdrop), BACKDROP_RANGE[0]), BACKDROP_RANGE[1])
         self.w = max(int(self.w), MIN_SIZE[0])
@@ -143,7 +191,9 @@ def load(path: Path | None = None) -> Settings:
         picked["first_run_done"] = True  # existing config files were already set up
     for name, value in data.items():
         # a wrong type in the file (edited by hand) falls back to the default
-        if name in names and type(value) is type(getattr(defaults, name)):
+        if name in VAD_TIMING_FIELDS and type(value) in (int, float):
+            picked[name] = float(value)
+        elif name in names and type(value) is type(getattr(defaults, name)):
             picked[name] = value
     return Settings(**picked).clean()
 

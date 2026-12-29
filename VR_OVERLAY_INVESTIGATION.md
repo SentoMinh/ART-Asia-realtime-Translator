@@ -1,6 +1,6 @@
 # SteamVR cursor investigation — 30 October 2026
 
-Status: the focused overlay fix was completed for 1.0.8 and now ships in **1.2.0**; source is committed and published. The 1.0.8 investigation below records the original behavior at the 1.0.8 development head and the final validation. Executable: `dist/1.2.0/VRChat-Translator-1.2.0.exe`. The 1.2.0 suite passed **859 tests**, and the packaged self-check passed. No saved model/provider changes or live SteamVR session were performed.
+Status: the focused overlay fix was completed for 1.0.8, shipped in later releases and remains in release **1.3.2**. The 1.0.8 investigation below records the original behavior at the 1.0.8 development head and the final validation. The 1.2.0 suite passed **859 tests**, and the packaged self-check passed. No saved model/provider changes or live SteamVR session were performed. Active input code uses an **8 ms** cursor timer (`CURSOR_TICK_MS`, ~120–125 Hz), not 16 ms; panel redraws remain capped at 30 Hz and disabled/idle polling is 1000 ms.
 
 ## Findings reproduced locally
 
@@ -35,9 +35,9 @@ Evidence: `.tools/vr-overlay-investigation/panel_benchmark.py` and its JSON outp
 | Sherpa streaming Zipformer with four threads | Sherpa already runs offline SenseVoice using the app's one-thread budget (`engine/local_inference.py:67`); no streaming Zipformer path. | Separate optional project requiring language, accuracy and game-load benchmarks. Four threads conflict with the current gaming budget. |
 | Opus to a FastAPI/WebSocket server | Current cloud adapters send 16 kHz WAV over HTTP (`engine/stt.py:258,360,369,390`). | Requires a compatible selected endpoint and separate latency/quality tests; not an overlay fix. |
 | Tracked wrist overlay and controller interaction | Already implemented with tracked-device-relative placement, a separate cursor and persistent OpenGL textures (`vr/overlay.py:196,213`). | Improve the existing path. A switch to raw bitmap submission is not supported by current evidence. |
-| Passive waits, below-normal priority, 3 GiB VRAM reserve | Already implemented in `engine/runtime.py` and `engine/gpu_budget.py`. | Preserve. The reserve applies to NLLB/Qwen CUDA translation; it is sampled admission/pressure checking, not a continuous reservation or guarantee against game frame drops. |
+| Passive waits, below-normal priority, 3 GiB VRAM reserve | Already implemented in `engine/runtime.py` and `engine/gpu_budget.py`. | Preserve. The reserve applies to local CUDA in Auto mode (GPU mode skips it; CPU forces CPU); it is sampled admission/pressure checking, not a continuous reservation or guarantee against game frame drops. |
 
-The user's VRCLS summary is a comparison target; local findings above do not independently verify its upstream implementation. The required `agy` lookup could not complete: the first attempt was automatically denied command permission in headless mode; a native-web-only retry timed out after 180 seconds without source content. No permission bypass or alternate research tool was used. Exact outputs and limits are in `.tools/vr-overlay-investigation/vrcls-research.md`. No production speaker identification is proposed; that roadmap item remains deferred.
+The user's VRCLS summary is a comparison target; local findings above do not independently verify its upstream implementation. The required external lookup could not complete: the first attempt was automatically denied command permission in headless mode; a native-web-only retry timed out after 180 seconds without source content. No permission bypass or alternate research tool was used. Exact outputs and limits are retained in local evidence. No production speaker identification is proposed; that roadmap item remains deferred.
 
 ## Approaches and recommended approval scope
 
@@ -61,7 +61,7 @@ Rejected for this pass: a raw-upload/C# rewrite, blanket pointer smoothing (adds
 
 ## Approved implementation: local 1.0.8 test build
 
-The resumed work keeps Qt/OpenVR and persistent textures on the existing GUI thread. Active input uses a precise 16 ms timer; disabled/disconnected polling stays at 1000 ms. Cursor submission precedes content rendering once the first panel texture is initialized. Continuous content redraws are capped at 30 Hz; changes remain pending until rendered. With an ideal 16 ms callback cadence, this strict minimum interval permits a content redraw every third tick, approximately 20.8 Hz. Cursor input still runs each tick.
+The resumed work keeps Qt/OpenVR and persistent textures on the existing GUI thread. Active input uses a precise 8 ms cursor timer (shipped `CURSOR_TICK_MS`, ~120–125 Hz); disabled/disconnected polling stays at 1000 ms. Cursor submission precedes content rendering once the first panel texture is initialized. Continuous content redraws are capped at 30 Hz; changes remain pending until rendered. Cursor input still runs each tick.
 
 Scrolling uses 600 pixels/second at full thumbstick deflection, with fractional accumulation. Fading uses 5 opacity units/second. Elapsed time is clamped to 100 ms after a stall; repeated timestamps add no scroll/fade. Backward samples retain the last good elapsed-time reference, preventing duplicate motion when the clock recovers; production uses `time.monotonic`. Tiny misses up to 3 pixels beyond an edge retain only the last cursor position for at most 75 ms after a valid hit. Clicks and drags cancel immediately; held triggers remain disarmed on re-entry. Invalid tracking, gaze, nonfinite geometry and distant/wrong-facing rays receive no grace.
 

@@ -106,10 +106,11 @@ class WristPanel(QWidget):
             choices.addWidget(button, index // 4, index % 4)
             self.language_choices[code] = button
         self.language_done = self._button(None, "Done", self._close_languages)
-        choices.addWidget(self.language_done, 1, 3)
+        footer_row = (len(self.language_choices) + 3) // 4
+        choices.addWidget(self.language_done, footer_row, 3)
         self.language_hint = QLabel(tr("Choose up to 3 languages. Tap a selected language to remove it."))
         self.language_hint.setWordWrap(True)
-        choices.addWidget(self.language_hint, 2, 0, 1, 4)
+        choices.addWidget(self.language_hint, footer_row, 0, 1, 3)
         self.language_menu.hide()
         root.addWidget(self.language_menu)
         root.addWidget(self.log, 1)

@@ -6,7 +6,8 @@ from .backend import AUTO, LANGS, PICK_LANGS
 from .config import language_choices
 from .i18n import tr
 
-SHORT = {"en": "EN", "zh": "ZH", "yue": "YUE", "vi": "VI", "ja": "JA", "ko": "KO"}
+SHORT = {"en": "EN", "zh": "ZH", "yue": "YUE", "vi": "VI", "ja": "JA", "ko": "KO", "ar": "AR",
+         "hu": "HU", "th": "TH"}
 
 
 class LanguagePicker(QComboBox):

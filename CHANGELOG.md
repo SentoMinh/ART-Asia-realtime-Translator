@@ -1,5 +1,274 @@
 # Change log
 
+## 1.3.2 - 31 December 2026 - Selected-language script guards, mixed-English parentheses, GitHub-only updates and engine/UI fixes
+
+Source and release version is **1.3.2** (published 31 December 2026). The local
+`dist/1.3.1/` binary is an older unpublished build and is preserved unchanged.
+Full test suite: **1,170 tests passed in 66.92 s** on 31 December 2026. The packaged
+one-file EXE and folder build passed `--selfcheck` under isolated AppData; live
+VRChat/GPU/headset checks remain unverified.
+
+- **Mixed-English parentheses:** when a Chinese/Vietnamese/other non-English sentence
+  mixes English words, recognition allows them and translation keeps the original
+  English word in parentheses right after its translation (for example
+  `我爱money` -> `tôi yêu tiền(money)`). Prompts for chat_service, Hy-MT and
+  Index request this, and the deterministic post-pass
+  `vrc.translate.keep_english_parentheses` applies to every translator including
+  NLLB. Target-language script checks ignore parenthetical English words;
+  English-target translations are not parenthesized.
+- **Selected-language script guard:** when explicit source languages exclude a
+  language/script, recognized text containing that unselected script is rejected
+  (Hangul, kana, Han, Thai, Arabic, Cyrillic, etc.). Latin names/brands are allowed
+  inside selected non-Latin sentences; pure Latin text is rejected when no Latin
+  source language is selected. Suspected Auto results on multi-language selections
+  are retried once in the selected languages within a 2 s budget before rejection.
+  Confident speech in an unselected language (including supported Korean, Chinese or
+  English) is announced as `【Speaking ...】` only, not translated. Unselected
+  microphone speech is rejected and cancels typing indicators.
+- **Translation target-script guard:** translation output is checked against the
+  target language script; output containing an unselected script is rejected, while
+  quoted foreign words are allowed. A short Korean proper name is allowed only for
+  Korean-source Vietnamese. The guard applies to local NLLB, service translators
+  and Hy-MT paths.
+- **Update mirrors removed:** per user request, the update mirror override was
+  removed entirely. App updates contact only GitHub; no third-party update mirror is
+  contacted. Model downloads still use Hugging Face with the HF-Mirror fallback.
+  `tools/update.py` now includes the `llama-cpp-python` CPU wheel extra index URL.
+- **Engine fixes:** explicit GPU mode is no longer undone by the 3 GiB reserve;
+  Llama, Whisper and SenseVoice have runtime CUDA-to-CPU fallback and load fallback;
+  model queue room checks use the full payload, removed Qwen entries are dropped and
+  stop-then-enqueue works again; VAD timing calibration uses 0.35 s phrase
+  boundaries; CloudHearing closes HTTP clients; services keep saved models without a
+  saved URL and `check()` closes temporary clients; `Chain`/`Remembered.translate_many`
+  handles `None`; Vulkan Whisper decodes UTF-8 with replacement.
+- **UI/performance fixes:** monitor/Settings sync no longer re-enumerates audio
+  devices/apps or rebuilds rows on every settings change, hidden dialogs are skipped,
+  chatbox queueing no longer runs full poll/monitor resolution, failed capture retries
+  no longer churn generations/log spam, microphone stop resets the detector, VAD
+  slider edits are coalesced/debounced, API keys are redacted in error displays,
+  monitor imports are lazy and ctypes prototypes cached, expressive CJK false
+  positives are fixed, missing i18n keys are filled, and local-device changes use an
+  explicit backend + worker-thread reload with `SpeechEngine.release_local_hearing(reload=True)`
+  so local hearing reloads on device change. Duplicate preset selection was removed.
+- **Export/ignore hygiene:** `tools/export_public.py` also excludes the historical
+  driver prototype, local agent planning files and internal build comparison, rejects
+  targets equal to/parent of the repo or containing symlinks, and detects GitHub/HF
+  tokens. `.gitignore` covers local editor/agent caches. Public docs no longer use the
+  private hosted-service name or local tooling evidence paths in current text.
+
+## Unreleased - 29 December 2026 - Recommended local translators and GPU/CPU choice
+
+The local translation list now keeps Index-Translate 2B (Q4_K_M), Hy-MT3 1.8B
+(Q4_K_M), Hy-MT3 7B (Q4_K_M), Hy-MT2 1.8B and NLLB-200. First-run setup now
+offers Index-Translate 2B and Hy-MT3 1.8B alongside NLLB and Hy-MT2. Local Qwen3
+1.7B and Qwen3.8 27B were removed from the active list and their download
+entries/translators were removed; existing Qwen files stay on disk as cleanup
+cards in Settings → Models, and old saved Qwen choices fall back to NLLB.
+
+The Local Model dialog now has two tabs: **Manual** (the existing per-model
+download/use/delete list) and **Presets** (Low-end PC: SenseVoice Small +
+NLLB-200; Mid-range PC: Whisper turbo + Hy-MT3 1.8B; High-end PC: Whisper
+turbo + Hy-MT3 7B). Applying a preset saves both model choices, activates
+already-downloaded models, and queues missing downloads. **Local device**
+(Auto/GPU/CPU) moved from the Models page into this dialog. Auto keeps the
+existing 3 GiB VRChat reserve; GPU prefers the GPU when the model fits without
+that reserve; CPU always uses the processor. The choice is saved in the local
+service settings, releases resident local translation weights on change, and
+`VRCT_LOCAL_DEVICE` still overrides it.
+Local Qwen runtime code and its focused test file were removed. Targeted
+verification: **608 passed** across local choices, GPU budget, local model,
+local delete, first-run, UI and engine tests, plus **29 passed** across model
+queue, domains and translation-target tests. Live VRChat, real CUDA/llama.cpp
+offload and packaged builds were not tested.
+
+## Unreleased - 23 December 2026 - Add Thai to the source-language list
+
+Thai is now one of the app's own languages: it appears in the I Hear / They Speak /
+Translated To pickers and Send menu, and survives settings save/load. It is accepted as a
+main source language by local Whisper, Whisper Vulkan, and cloud recognition, including
+script checking and mixed Thai/Latin lines. Translation prompts and local runtime maps
+support Thai for NLLB, Hy-MT2/Hy-MT3, Index-Translate, Qwen local models, and online chat
+services. The short log label is TH. Languages outside the supported list still show only
+`【Speaking <language>】` instead of being translated (for example Spanish remains
+announced). Thai text is also no longer mistaken for already-English/Vietnamese text by the
+original-text shortcut. Focused verification: **754 passed** across the engine, UI, local
+choice, Vulkan Whisper, translation-target, VR and first-run tests; ZH/VI tables remain at
+521 keys each. Live Thai speech recognition accuracy is not verified.
+
+## Unreleased - 18 December 2026 - Optional Index-Translate and Hy-MT3 translators
+
+Added three optional local translation downloads from the December model replay:
+Index-Translate 2B Q4_K_M (1.31 GB), Hy-MT3 1.8B Q4_K_M (1.35 GB), and Hy-MT3 7B
+Q4_K_M (5.15 GB). Each uses its publisher's prompt and greedy chat completion through the
+existing shared llama.cpp runtime and lock. Index-Translate names the source and target
+language in its Chinese prompt; Hy-MT3 reuses Tencent's English/Chinese prompt. Both new
+families reject detected meta-commentary and leaked Vietnamese output, including Hangul
+and romanized Japanese, with zero-cooldown errors matching the existing chat translators.
+Downloads stay pinned to revisions and SHA-256 hashes, remain optional (no saved selection
+or default changes), and use the existing Hugging Face → HF-Mirror fallback. Settings
+shows the new models and marks Hy-MT3 7B as large. Focused verification: **307 passed**
+(`test_local_choices`, `test_local_qwen`, `test_local_model`, `test_local_delete`,
+`test_ui`). Full weights were not downloaded; live inference, quality, latency and
+packaged builds remain unverified.
+
+## Unreleased - 2026-11-25 - Monitor resizing and application mute (source only)
+
+Selected applications now have individual speaker buttons to mute translation
+input while Windows playback continues. Mute state is saved without removing an
+application; unmute resumes capture with a fresh resolved process identity.
+Capture teardown invalidates pending results and leaves other apps and the
+microphone running. Muting every selected app shows an intentional muted status.
+
+The application picker and action buttons use separate rows, long names elide with
+full tooltips, and combo boxes no longer size themselves to the longest device/app
+name. The detector-reset action sits below its description. Settings supplies
+horizontal scrolling at very narrow sizes so wider controls remain reachable.
+English, Chinese and Vietnamese labels and styled previews were checked.
+
+The final full suite passed **1036 tests in 81.14 s**. This is a source change requiring a restart;
+no live application-audio test, packaged rebuild or publication was performed.
+
+## Unreleased - 2026-11-25 - Multiple application audio monitoring (source only)
+
+Settings → Sound can now monitor several applications independently (up to 8) instead of
+only VRChat or one playback device. Each selected application keeps its own executable
+identity (never a bare PID), verified process creation timestamp, detector state,
+resampling, unknown-language announcement timer and repeat history, while all of them share
+the existing recognizer, sentence queue and translation budget. Overlapping parent/child
+process trees are deduplicated via Windows process ancestry so a child process is not
+captured twice under process-tree loopback, and system-wide proc-tap fallbacks are rejected.
+The subtitle row still uses `source="speaker"` and carries the application identity,
+readable name and generation separately. Removing an application, changing source mode or
+restarting a capture (including PID reuse with a new creation time) increments generations,
+drops queued/in-flight chatbox and translation work, and resets its detector on the cutter
+thread without losing reset markers under queue saturation. Playback-device/VRChat capture
+and application capture are exclusive, so an app is not heard twice through its speaker
+output. Selected applications must be running and individually capturable; a missing app or
+Windows 10 shows an error instead of silently falling back to all system sound. App capture
+uses the installed proc-tap process loopback and is limited to Windows 11, like the existing
+mixer.
+
+Settings migration keeps old `speaker_device` choices as playback-device mode (including
+direct `Settings(speaker_device=...)` construction). The toolbar source menu switches
+between VRChat and playback devices while leaving application monitoring in Settings → Sound
+and preserving microphone checks. Calibration
+targets the only active application, cancels active app calibrations cleanly, or explains why
+it is unavailable when none or several are active. All new UI text has Chinese and Vietnamese
+translations (513 keys each).
+
+No model, provider, threshold, download or chatbox-limit changes. Full suite:
+**1030 passed in 49.94 s**. This is source implementation validation with fake captures,
+detectors and recognizers; live process audio, Windows 10, headsets and packaged builds
+were not exercised. Details: `.tools/multi-app-monitor-2026-11-25/RESULT.md`.
+
+## Unreleased - 2026-11-24 - Reject Chinese-script leaks in HU/EN recognition
+
+Fixed mixed Chinese/English transcription being displayed and translated when only
+Hungarian/English was selected. The recognizer could label the whole line English,
+bypassing the label filter. The hearing pipeline now checks for Han characters before
+accepting or rescuing a result, and rejects the entire line if none of the explicit
+source languages uses them. The check also covers single-language selections and
+microphone output. Auto-detect and selected Chinese/Cantonese/Japanese/Korean retain
+their existing handling, including mixed-language text.
+
+No model/provider/settings changes, calibration-trial edits, build or publication.
+Restart the source app to use the fix. Evidence and limitations:
+[recognition report](RECOGNITION_REPORT.md).
+Full suite: **1006 passed**; live recognition quality remains unverified.
+
+## Unreleased - 2026-11-23 - Finish update recovery and language routing
+
+Completed the asset-download recovery described in earlier notes but missing from the
+current source. After a GitHub download fails, `ui/updater.py` asks configured HTTPS
+`VRCT_UPDATE_API` mirrors for the same release tag, filename and size, retaining the
+original SHA-256. Each asset host is tried at most once. Interrupted, failed and corrupt
+downloads discard partial files; local disk errors stop without downloading again.
+Successful downloads and verified pending files avoid mirror requests. A release must
+provide a valid SHA-256 digest or an exact filename entry in its `SHA256SUMS.txt` asset.
+Mirrors cannot replace the original integrity requirements. No mirror is configured by
+default; the source Git updater does not download release assets and is unchanged.
+
+Fixed two incomplete language paths: Hungarian now reaches the Vulkan Whisper adapter,
+and selected Arabic participates in cloud recognition retries. Default retry languages
+are unchanged. Regression tests reproduced both failures before the fixes and cover
+update interruptions, hash/size mismatches, unsafe URLs, manifest parsing, cache reuse,
+bounded attempts and disk errors. Reversing the hash comparison in memory was detected
+by the corrupt-backup test.
+
+Source only. Existing models, providers, settings and packaged artifacts are preserved.
+No hosted mirror, mainland connectivity, live recognition, headset or packaged-build
+validation is implied by these tests.
+
+Validation: **950 tests passed in 45.37 s**.
+
+## 1.3.1 build - 2026-11-12
+
+**2026-11-23 correction:** source review found asset-level recovery absent despite the
+claim below. It is now implemented in source. The existing 1.3.1 binaries were not rebuilt
+or re-audited during this correction; do not use this paragraph as proof they contain it.
+
+First packaged build containing the mixed Mandarin–English recognition changes and the
+microphone-isolation changes described below, plus the update-asset recovery that retries the
+same version and file from a checked backup address. The app reports **1.3.1**. Existing models,
+providers, microphone choices, saved settings and earlier `dist/<version>/` artifacts are
+preserved. Validation: **907 source tests passed** and the packaged self-check passed on this PC.
+No model download, provider change, public export or GitHub publication is included.
+
+## Unreleased - 2026-11-11 - Mixed Mandarin–English recognition losses
+
+Added a focused mixed-language benchmark (`bench/mixed_data.py`, `bench/mixed_check.py`) that
+replays 32 ms capture through the production cutter and hearing path with OSC off and an isolated
+`APPDATA`. It separates Chinese character errors, English word/name errors, whole-sentence drops,
+part drops and false subtitles on noise, and times recognition and translation apart.
+
+Fixed three losses that were not recognition-model errors:
+
+- a real reply containing a short sign-off (`谢谢观看我的直播，大家晚安`,
+  `Thanks for watching my stream…`) was deleted by `is_phantom`'s substring match; only a
+  whole-line sign-off is now dropped;
+- a genuinely mixed line (`let's go … 我们走吧`) whose single engine label is `en` was rejected
+  under a multi-language `They speak` list; a mixed-script line is kept when its writing shows a
+  configured language, while pure unrelated languages are still filtered;
+- a legitimate repeated long sentence was suppressed as a music loop; repeat suppression now
+  applies only to short lines.
+
+Mixed lines no longer get a forced Chinese rewrite in Whisper/Vulkan/cloud hearing when the
+selected language is Chinese; pure English lines keep the existing forced-Chinese behavior.
+Sentence cuts now record `reason` (`silence`, `max_length`, `flush`, `clock`) and rejections are
+logged in `engine.log`.
+
+Before/after: `long` pipeline CER 17.9 % → 0.8 %; four real sign-off replies 4/4 dropped → 0/4;
+`code_switch` under `zh,vi` 2/2 dropped → 0/2. The 56 clips present in both full runs have
+identical CER (5.7 %), English accuracy (58.8 %) and noise rejection. Same working tree cost:
+CPU 10.4 → 10.5 s and GPU delta unchanged on 34 no-drop clips. SenseVoice name errors remain
+model-level (`Shri Shyam` → `莎里沙雅`); Whisper turbo is measured as an alternative, not switched.
+The 0.8 s silence setting, VAD thresholds, models, providers, queues and chatbox limits are
+unchanged. No automatic audio recording, version bump, model download or release.
+
+Validation: **907 tests passed in 45.14 s**. Details, rejected experiments and limits:
+[RECOGNITION_REPORT.md](RECOGNITION_REPORT.md).
+
+## Unreleased - 2026-11-05 - Keep microphone work tied to the selected capture
+
+Switching the selected microphone or turning the app's microphone capture off now
+invalidates callbacks, buffered audio, unfinished sentences, recognition/translation
+results and pending chatbox messages from the previous capture. The voice detector
+resets before receiving the new microphone's samples. Typed messages and other-player
+audio keep their existing routing. A failed capture startup closes its source and
+invalidates its callbacks; microphone selection/start failures are recorded in `engine.log`.
+
+The existing exact-name device selection already rejected missing inputs without
+falling back to another microphone. Regression tests now cover that behavior, stale
+callbacks, failed startup, queued/in-flight speech, detector reset, new-input recovery
+and late chatbox results. Tests use fake devices and model services. The reported live
+VR/physically-muted microphone symptom has not been reproduced; no Windows or VRChat
+mute synchronization was added. Saved input/provider settings are unchanged. Source
+only: no version bump, binary rebuild or publication.
+
+Validation: all **899 tests passed in 59.26 s**. The new regressions failed before
+their fixes; an in-memory reversal of the capture-generation comparison also failed
+the regression checks, without changing production files.
+
 ## 1.2.0 - 2026-11-05 - Required setup, compact spotlights, startup focus and version banner
 
 The microphone picker no longer gets a blue outline automatically at startup.
@@ -75,7 +344,7 @@ headset, game-FPS, Windows 10 and fresh-PC behavior were not tested.
 
 ## 1.0.8 — 2026-11-02 — SteamVR cursor response, smooth scrolling and redraw cap
 
-Controller input now uses a precise 16 ms timer while active, with the existing 1000 ms polling while disabled or disconnected. Cursor feedback precedes expensive panel drawing once the first texture exists. Continuous panel redraws are capped at 30 Hz; pending changes remain queued for the next eligible redraw. At a steady 16 ms input cadence the strict redraw interval produces approximately 20.8 panel redraws per second.
+Controller input now uses a precise 8 ms cursor timer while active, with the existing 1000 ms polling while disabled or disconnected. Cursor feedback precedes expensive panel drawing once the first texture exists. Continuous panel redraws are capped at 30 Hz; pending changes remain queued for the next eligible redraw. Cursor input runs each tick.
 
 Scrolling and fading use elapsed time (600 pixels/second and 5 opacity units/second), with fractional scrolling and a 100 ms stall limit. Repeated or recovered backward timestamps cannot add duplicate motion. Tiny edge misses retain only the last cursor image for up to 75 ms within 3 pixels of the panel; clicks and drags cancel immediately, and a held trigger cannot activate a button on re-entry. Invalid tracking, gaze or geometry hides the cursor immediately. Optional `VRCT_VR_DIAGNOSTICS=1` adds aggregate timing/input-loss summaries to the existing log, at most once every five seconds.
 

@@ -11,10 +11,12 @@ from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsDropShadowEffect, 
 from . import __version__, theme
 from .backend import LANGS, OTHER_LANGS, Utterance
 from .i18n import tr, tr_note
+from .expressive import expressive_text
 
 MAX_ROWS = 200
 FLOATING_DIM = "#d9d9e3"   # the small grey text, lighter when there is no background behind it
-SHORT = {"en": "EN", "zh": "ZH", "vi": "VI", "yue": "ZH(HK)", "ja": "JA", "ko": "KO"}
+SHORT = {"en": "EN", "zh": "ZH", "vi": "VI", "yue": "ZH(HK)", "ja": "JA", "ko": "KO", "ar": "AR",
+         "hu": "HU", "th": "TH"}
 
 
 class SelectableText(QLabel):
@@ -57,6 +59,7 @@ class LogRow(QFrame):
         self._font_px = 17
         self._show_original = True
         self._shadow = False
+        self._expressive = False
         self._copied = False
         self.setCursor(Qt.PointingHandCursor)
         self.setStyleSheet("LogRow { background: transparent; }")
@@ -79,7 +82,14 @@ class LogRow(QFrame):
         self.utterance = utterance
         self.refresh()
 
+    def set_expressive(self, on: bool) -> None:
+        if on != self._expressive:
+            self._expressive = on
+            self.refresh()
+
     def set_look(self, font_px: int, show_original: bool, shadow: bool) -> None:
+        if (font_px, show_original, shadow) == (self._font_px, self._show_original, self._shadow):
+            return
         self._font_px, self._show_original, self._shadow = font_px, show_original, shadow
         self.refresh()
 
@@ -107,6 +117,8 @@ class LogRow(QFrame):
                                        else tr("Speaker"))
         color = theme.ACCENT if mine else theme.speaker_color(u.speaker)
         meta = []
+        if u.capture_name:
+            meta.append(escape(u.capture_name))
         other = self.other_language()
         if u.panel_targets and not other:
             targets = " / ".join(SHORT.get(code, code) for code in u.panel_targets)
@@ -146,7 +158,7 @@ class LogRow(QFrame):
             self.translation.setText(self._span(waiting, dim, small + 1, italic=True))
             self.translation.setVisible(True)
         elif u.panel_targets:
-            self.original.setText(self._span(u.original, dim, max(self._font_px - 3, 11)))
+            self.original.setText(self._subtitle_span(u.original, dim, max(self._font_px - 3, 11)))
             show_original = self._show_original and bool(u.original)
             self.original.setVisible(show_original)
             values = dict(u.panel_translations)
@@ -158,24 +170,29 @@ class LogRow(QFrame):
                 label.setVisible(shown)
                 if shown:
                     label.setText(self._span(SHORT.get(code, code) + " · ", dim, small + 1)
-                                  + self._span(text, theme.TEXT, self._font_px))
+                                  + self._subtitle_span(text, theme.TEXT, self._font_px))
                     visible = True
             if not visible and not show_original:
                 self.original.setVisible(bool(u.original))
         elif translated:
-            self.original.setText(self._span(u.original, dim, max(self._font_px - 3, 11)))
+            self.original.setText(self._subtitle_span(u.original, dim, max(self._font_px - 3, 11)))
             self.original.setVisible(self._show_original and bool(u.original))
-            self.translation.setText(self._span(u.translation, theme.TEXT, self._font_px))
+            self.translation.setText(self._subtitle_span(u.translation, theme.TEXT, self._font_px))
             self.translation.setVisible(True)
         else:
-            self.original.setText(self._span(u.original, theme.TEXT, self._font_px))
+            self.original.setText(self._subtitle_span(u.original, theme.TEXT, self._font_px))
             self.original.setVisible(True)
             self.translation.setVisible(False)
         if not ((u.final or u.panel_translations) and u.panel_targets and not other):
-            self.translation2.setText(self._span(u.translation2, theme.TEXT, self._font_px))
+            self.translation2.setText(self._subtitle_span(u.translation2, theme.TEXT, self._font_px))
             self.translation2.setVisible(bool(u.final and u.translation2 and not other))
             self.translation3.hide()
         self._shade_letters(self._shadow)
+
+    def _subtitle_span(self, text: str, color: str, px: int) -> str:
+        if self._expressive and (self.utterance.final or self.utterance.panel_translations):
+            text = expressive_text(text, self.utterance.original)
+        return self._span(text, color, px)
 
     def _shade_letters(self, on: bool) -> None:
         """With a see-through window only the letters are drawn, no box behind the row. A dark
@@ -239,6 +256,7 @@ class LogView(QScrollArea):
         self._refresh_greeting()
         self._rows: dict[int, LogRow] = {}
         self._look = (17, True, False)
+        self._expressive = False
         self._stick = True
         bar = self.verticalScrollBar()
         bar.valueChanged.connect(self._moved)
@@ -254,6 +272,7 @@ class LogView(QScrollArea):
             return row
         row = LogRow(utterance)
         row.set_look(*self._look)
+        row.set_expressive(self._expressive)
         self._rows[utterance.id] = row
         self._layout.addWidget(row)
         while len(self._rows) > MAX_ROWS:
@@ -267,8 +286,18 @@ class LogView(QScrollArea):
             row.deleteLater()
         self._rows.clear()
 
+    def set_expressive(self, on: bool) -> None:
+        if on == self._expressive:
+            return
+        self._expressive = on
+        for row in self._rows.values():
+            row.set_expressive(on)
+
     def set_look(self, font_px: int, show_original: bool, shadow: bool) -> None:
-        self._look = (font_px, show_original, shadow)
+        look = (font_px, show_original, shadow)
+        if look == self._look:
+            return
+        self._look = look
         for row in self._rows.values():
             row.set_look(*self._look)
 

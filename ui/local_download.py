@@ -14,7 +14,6 @@ from engine import local_model, model_queue
 from engine.model_queue import (
     STATE_DOWNLOADING,
     STATE_ERROR,
-    STATE_IDLE,
     STATE_QUEUED,
     STATE_READY,
     STATE_STOPPED,

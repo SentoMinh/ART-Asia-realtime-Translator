@@ -91,8 +91,7 @@ def play_process(library: Path, endpoint_token: str, pid: int, stop: threading.E
     queue = AudioBuffer(limit=4800)
 
     def received(data, _frames):
-        size = len(data) - len(data) % 8
-        queue.put(np.frombuffer(data[:size], dtype=np.float32).reshape(-1, 2))
+        queue.put(audio.stereo_samples(data))
 
     tap = audio.ProcessAudioCapture(pid, on_data=received)
     try:
