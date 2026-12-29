@@ -4,7 +4,9 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
-> **Release status:** the latest published GitHub release is **v1.3.2**. The local `dist/1.3.1/` build is older and preserved.
+> **Release status:** the latest published GitHub release is **v1.3.3**. The local `dist/1.3.1/` build is older and preserved.
+
+**1.3.3** adds Windows capture-endpoint mute detection for microphones: while Windows reports the selected endpoint muted, captured frames are discarded before voice detection and the level meter stays empty; unmuting resumes cleanly.
 
 ## What it does
 
@@ -38,6 +40,10 @@ active application and shows a clear message when several are active.
 
 This is source behavior. Live application-audio capture quality, Windows 10 and packaged
 builds were not exercised for this change.
+
+## What's new in 1.3.3
+
+- **Microphone mute detection**: Windows capture-endpoint software mute (including virtual audio devices and the default endpoint) stops microphone frames before voice detection and clears the level bar; unmuting resumes cleanly.
 
 ## What's new in 1.3.2
 
@@ -243,10 +249,10 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.3.2 `
+powershell -File tools\build.ps1 -DistPath dist\1.3.3 `
   -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.2 `
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.3 `
   -MixerBuild <validated-mixer-dir>
 ```
 
@@ -257,7 +263,7 @@ Check the packaged program with isolated settings:
 ```powershell
 $env:APPDATA = "$PWD\selfcheck\appdata"
 $env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
-.\dist\1.3.2\VRChat-Translator.exe --selfcheck
+.\dist\1.3.3\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 

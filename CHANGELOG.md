@@ -1,5 +1,24 @@
 # Change log
 
+## 1.3.3 - 30 December 2026 - Microphone endpoint mute detection
+
+Source and release version is **1.3.3** (published 30 December 2026). Full test suite:
+**1,172 tests passed in 59.86 s** on 30 December 2026. The packaged one-file EXE and
+folder build passed `--selfcheck` under isolated AppData; live VRChat/GPU/headset and
+physical-mute switch checks remain unverified.
+
+- **Windows capture-endpoint mute detection:** microphone capture now monitors the
+  selected Windows capture endpoint through Core Audio (`IAudioEndpointVolume::GetMute`)
+  in a lightweight background thread, using only standard-library `ctypes` (no new
+  dependency). An empty device follows Windows' default capture endpoint; named
+  devices match the WASAPI input name. While Windows reports the endpoint muted,
+  captured frames are discarded before voice detection (`MicAudio._callback`) and the
+  input level meter stays empty. Unmuting resumes with fresh audio; query failures fail
+  open and never drop audio. Physical headset mute switches are not exposed by Windows
+  as endpoint mute and remain unverified.
+- Regression tests cover mute polling/fail-open behavior and microphone frame dropping,
+  level clearing, stream/monitor lifecycle and clean resume after unmute.
+
 ## 1.3.2 - 30 December 2026 - Selected-language script guards, mixed-English parentheses, GitHub-only updates and engine/UI fixes
 
 Source and release version is **1.3.2** (published 30 December 2026). The local

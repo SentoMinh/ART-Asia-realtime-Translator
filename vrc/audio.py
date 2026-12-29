@@ -20,6 +20,8 @@ try:
 except (ImportError, OSError):   # OSError: the PortAudio library is missing
     sounddevice = None
 
+from .endpoint_mute import EndpointMuteMonitor
+
 GAME_RATE = 48000      # proc-tap always gives 48 kHz stereo float32
 FLOOR_DB = -60.0       # this quiet or quieter shows as an empty bar
 
@@ -123,6 +125,7 @@ class MicAudio(_Source):
         super().__init__(on_audio)
         if sounddevice is None:
             raise AudioError("the sounddevice package is not installed")
+        self._mute = EndpointMuteMonitor(device)
         index, rate = None, None
         if device:
             match = next(((i, d) for i, d in _wasapi_inputs() if d["name"] == device), None)
@@ -139,6 +142,9 @@ class MicAudio(_Source):
             raise AudioError(str(error) or type(error).__name__) from error
 
     def _callback(self, data, _frames, _time, _status) -> None:
+        if self._mute.muted:
+            self._peak = 0.0
+            return
         self._heard(data[:, 0].copy(), self.rate)
 
     def start(self) -> None:
@@ -146,8 +152,15 @@ class MicAudio(_Source):
             self._stream.start()
         except Exception as error:
             raise AudioError(str(error) or type(error).__name__) from error
+        try:
+            self._mute.start()
+        except Exception:
+            self._stream.stop()
+            self._stream.close()
+            raise
 
     def stop(self) -> None:
+        self._mute.stop()
         self._stream.stop()
         self._stream.close()
 
