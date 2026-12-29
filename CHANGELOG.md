@@ -1,10 +1,10 @@
 # Change log
 
-## 1.3.2 - 31 December 2026 - Selected-language script guards, mixed-English parentheses, GitHub-only updates and engine/UI fixes
+## 1.3.2 - 30 December 2026 - Selected-language script guards, mixed-English parentheses, GitHub-only updates and engine/UI fixes
 
-Source and release version is **1.3.2** (published 31 December 2026). The local
+Source and release version is **1.3.2** (published 30 December 2026). The local
 `dist/1.3.1/` binary is an older unpublished build and is preserved unchanged.
-Full test suite: **1,170 tests passed in 66.92 s** on 31 December 2026. The packaged
+Full test suite: **1,170 tests passed in 66.92 s** on 30 December 2026. The packaged
 one-file EXE and folder build passed `--selfcheck` under isolated AppData; live
 VRChat/GPU/headset checks remain unverified.
 

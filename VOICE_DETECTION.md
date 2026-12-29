@@ -1,6 +1,6 @@
 # Voice detection: behavior and repair notes
 
-Detector evidence: 24 October 2026, version 0.12.8. The reset-card instructions apply again in later releases, including **1.2.0** and **1.3.2**. The measurements below remain historical; no detector threshold change was made for 1.2.0. Since 31 December 2026 source 1.3.2, VAD timing calibration uses 0.35 s phrase boundaries so normal pauses are detected during calibration; defaults and thresholds are unchanged.
+Detector evidence: 24 October 2026, version 0.12.8. The reset-card instructions apply again in later releases, including **1.2.0** and **1.3.2**. The measurements below remain historical; no detector threshold change was made for 1.2.0. Since 30 December 2026 source 1.3.2, VAD timing calibration uses 0.35 s phrase boundaries so normal pauses are detected during calibration; defaults and thresholds are unchanged.
 
 ## 24 November 2026: calibration trial status
 

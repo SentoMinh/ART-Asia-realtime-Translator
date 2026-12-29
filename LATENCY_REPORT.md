@@ -6,7 +6,7 @@ This file records measurements and rejected performance choices. [CHANGELOG.md](
 
 | Work completed | Result / decision | Detailed record and local evidence |
 | --- | --- | --- |
-| Selected-language script guards, mixed-English parentheses and GitHub-only updates, 31 December 2026 (source 1.3.2) | Reject unselected-script recognition results; retry suspect multi-language Auto results once within 2 s; announce unselected-language speech instead of translating; check translation output against target script. Keep mixed-in English words in parentheses for non-English translations (English targets not parenthesized; target-script checks ignore parenthetical English). Remove update mirrors (GitHub-only app updates; HF-Mirror model fallback remains). Full suite: **1,170 tests passed in 66.92 s** on 31 December 2026. | [CHANGELOG.md](CHANGELOG.md) |
+| Selected-language script guards, mixed-English parentheses and GitHub-only updates, 30 December 2026 (source 1.3.2) | Reject unselected-script recognition results; retry suspect multi-language Auto results once within 2 s; announce unselected-language speech instead of translating; check translation output against target script. Keep mixed-in English words in parentheses for non-English translations (English targets not parenthesized; target-script checks ignore parenthetical English). Remove update mirrors (GitHub-only app updates; HF-Mirror model fallback remains). Full suite: **1,170 tests passed in 66.92 s** on 30 December 2026. | [CHANGELOG.md](CHANGELOG.md) |
 | Local translator list, Presets and Auto/GPU/CPU device, 29 December 2026 | Active local translators: NLLB, Hy-MT2, Index-Translate 2B, Hy-MT3 1.8B/7B. Qwen3 1.7B/3.8 27B removed; Local Model dialog adds Manual/Presets tabs and Local device Auto/GPU/CPU (GPU skips the 3 GiB reserve; Auto keeps it; CPU forces CPU). | [CHANGELOG.md](CHANGELOG.md) |
 | Thai source language, 23 December 2026 | Thai added to detection/source/target lists and mixed-script checks; targeted 754 tests passed. | [CHANGELOG.md](CHANGELOG.md) |
 | Optional Index-Translate and Hy-MT3 local translators, 18 December 2026 | Added optional pinned Q4_K_M downloads for Index-Translate 2B and Hy-MT3 1.8B/7B; targeted 307 tests passed. | [LOCAL_TRANSLATION_PLAN.md](LOCAL_TRANSLATION_PLAN.md) |
@@ -36,7 +36,7 @@ External documentation research for the gaming pass was requested in the termina
 
 ## 4 November: interrupted application update and alternative distribution
 
-> **Historical / superseded (31 December 2026):** update mirrors were removed entirely per user request. App updates now contact GitHub only; the mirror proposal and follow-up below are retained as history. Model downloads still keep the HF-Mirror fallback.
+> **Historical / superseded (30 December 2026):** update mirrors were removed entirely per user request. App updates now contact GitHub only; the mirror proposal and follow-up below are retained as history. Model downloads still keep the HF-Mirror fallback.
 
 The supplied friend log records `httpx.RemoteProtocolError: Server disconnected without sending a response`
 at 23:01:11 on 4 November, in `ui/updater.py` at the EXE streaming request. The updater had accepted newer

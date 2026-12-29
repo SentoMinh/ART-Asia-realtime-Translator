@@ -1,8 +1,8 @@
 # Chinese–English recognition report (11 November 2026)
 
-## 31 December 2026: selected-language script guard and target-script checks
+## 30 December 2026: selected-language script guard and target-script checks
 
-Current release is **1.3.2** (31 December 2026; local 1.3.1 binary is older and preserved).
+Current release is **1.3.2** (30 December 2026; local 1.3.1 binary is older and preserved).
 When explicit source languages exclude a language or script, recognized text
 containing that unselected script is rejected (Hangul, kana, Han, Thai, Arabic,
 Cyrillic, etc.). Latin names/brands are allowed inside selected non-Latin
@@ -19,7 +19,7 @@ right after their translation (for example `我爱money` -> `tôi yêu tiền(mo
 except for English targets; target-language script checks ignore parenthetical English
 words. Prompts for chat_service, Hy-MT and Index request this, and the deterministic
 post-pass `vrc.translate.keep_english_parentheses` applies to every translator including
-NLLB. Full suite at this update: **1,170 tests passed in 66.92 s** on 31 December 2026.
+NLLB. Full suite at this update: **1,170 tests passed in 66.92 s** on 30 December 2026.
 The measurements below remain historical records of their dated runs.
 
 ## 24 November: Chinese text with English/Hungarian selected
