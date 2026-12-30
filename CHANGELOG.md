@@ -1,5 +1,25 @@
 # Change log
 
+## 1.3.8 - 30 December 2026 - Speaker language announcement rows
+
+Source and release version is **1.3.8** (published 30 December 2026). Full test suite:
+**1,252 tests passed in 60.09 s** on 30 December 2026. The packaged one-file EXE and
+folder build passed `--selfcheck` under isolated AppData; live VRChat/GPU/headset checks
+remain unverified.
+
+- **Speaker announcement rendering fix:** when a speaker used a supported language outside
+  the selected source languages (for example Korean, Japanese, Chinese, Vietnamese, Thai,
+  Arabic or Hungarian), the engine emitted an announcement row with `src_lang` set and no
+  recognized text, but `LogRow.other_language()` returned empty for any language in `LANGS`,
+  producing an empty `Speaker` row in the log. Announcement rows are now recognized by a
+  language code with no original/translation/panel targets, and render the localized
+  `【Speaking …】` notice (copyable via the existing click-to-copy path). Normal lines in
+  supported languages keep showing their original and translation; unsupported languages
+  (Spanish, Russian, etc.) keep their existing notice behavior.
+- **Update notice and tests:** What's new dialog copy updated for 1.3.8 in `_ZH`/`_VI`;
+  existing announcement test now asserts the rendered Korean notice and its Vietnamese
+  localization.
+
 ## 1.3.7 - 30 December 2026 - Local Whisper selected-language guard
 
 Source and release version is **1.3.7** (published 30 December 2026). Full test suite:

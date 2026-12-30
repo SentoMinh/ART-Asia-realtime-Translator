@@ -94,13 +94,22 @@ class LogRow(QFrame):
         self.refresh()
 
     def other_language(self) -> str:
-        """"【Speaking Spanish】" for another player's finished line in a language the app does
-        not translate; "" for every other line. (The engine only reports such a language when
+        """`【Speaking Spanish】` for another player's finished line in a language the app
+        does not translate, or for an announcement row in a supported but unselected
+        language; "" for every other line. (The engine only reports such a language when
         it is at least 80% sure; below that it treats the line as one of ours.)"""
         u = self.utterance
-        if not (u.final and u.source == "speaker" and u.src_lang) or u.src_lang in LANGS:
+        if not (u.final and u.source == "speaker" and u.src_lang):
             return ""
-        name = tr(OTHER_LANGS[u.src_lang]) if u.src_lang in OTHER_LANGS else u.src_lang.upper()
+        supported = u.src_lang in LANGS
+        if supported and (u.original or u.translation or u.panel_targets):
+            return ""
+        if supported:
+            name = tr(LANGS[u.src_lang])
+        elif u.src_lang in OTHER_LANGS:
+            name = tr(OTHER_LANGS[u.src_lang])
+        else:
+            name = u.src_lang.upper()
         return tr("【Speaking {lang}】").format(lang=name)
 
     def main_text(self) -> str:

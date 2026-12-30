@@ -1,6 +1,6 @@
 # Benchmark
 
-> Historical model evaluation (measured 2 October 2026). Current release is **1.3.7** (30 December 2026). This page is not the current provider configuration or model list; see `README.md` and `CHANGELOG.md` for current models and behavior.
+> Historical model evaluation (measured 2 October 2026). Current release is **1.3.8** (30 December 2026). This page is not the current provider configuration or model list; see `README.md` and `CHANGELOG.md` for current models and behavior.
 
 For the complete research/optimization index and measurements through 27 October, see [LATENCY_REPORT.md](LATENCY_REPORT.md). Its earlier ART 0.12.4 comparison on 22 October measured warm NLLB translation at 561 ms on Modal versus 299 ms locally, and Auto hearing on shared EN/ZH clips at 1,160 ms with Modal SenseVoice versus 311 ms with local Whisper turbo. VRChat was not running, the recognizers differ, and Modal omitted part of two multi-sentence inputs. These historical measurements do not benchmark the later gaming resource defaults. The report separates loading, warm translation, whole-app replay and current source validation; the older evaluation below remains historical.
 

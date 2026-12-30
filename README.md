@@ -4,7 +4,9 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
-> **Release status:** the latest published GitHub release is **v1.3.7**. The local `dist/1.3.1/` build is older and preserved.
+> **Release status:** the latest published GitHub release is **v1.3.8**. The local `dist/1.3.1/` build is older and preserved.
+
+**1.3.8** fixes speaker announcement rows for supported but unselected languages (for example Korean, Japanese or Chinese): they now show `【Speaking …】` instead of an empty `Speaker` row.
 
 **1.3.7** fixes selected-language handling in local Whisper: it checks the detected language before forcing the chosen source language, so speaking Chinese while only English is selected is rejected/announced instead of being rewritten into English (`He's gone.`).
 
@@ -48,6 +50,11 @@ active application and shows a clear message when several are active.
 
 This is source behavior. Live application-audio capture quality, Windows 10 and packaged
 builds were not exercised for this change.
+
+## What's new in 1.3.8
+
+- **Speaker language notices**: supported but unselected languages (Korean, Japanese, Chinese, Vietnamese, Thai, Arabic, Hungarian, etc.) now render their `【Speaking …】` announcement row instead of an empty Speaker row. Announcement rows are recognized by having a language code but no recognized text; normal supported-language lines keep showing their original and translation, and announcements are localized/copyable.
+- **Update notice**: the What's new dialog copy is updated for 1.3.8 with Chinese and Vietnamese translations.
 
 ## What's new in 1.3.7
 
@@ -281,10 +288,10 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.3.7 `
+powershell -File tools\build.ps1 -DistPath dist\1.3.8 `
   -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.7 `
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.8 `
   -MixerBuild <validated-mixer-dir>
 ```
 
@@ -295,7 +302,7 @@ Check the packaged program with isolated settings:
 ```powershell
 $env:APPDATA = "$PWD\selfcheck\appdata"
 $env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
-.\dist\1.3.7\VRChat-Translator.exe --selfcheck
+.\dist\1.3.8\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 

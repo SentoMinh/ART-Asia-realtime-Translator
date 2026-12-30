@@ -2,7 +2,7 @@
 
 ## 30 December 2026: selected-language script guard and target-script checks
 
-Current release is **1.3.7** (30 December 2026; local 1.3.1 binary is older and preserved).
+Current release is **1.3.8** (30 December 2026; local 1.3.1 binary is older and preserved).
 Local Whisper now runs language detection before a forced single-language decode. When another
 language is detected at >=80% certainty it transcribes in that language instead of forcing
 the selected token, so Chinese speech such as `他走了` under English-only selection is

@@ -904,12 +904,11 @@ class MainWindow(QWidget):
         dialog.setWindowTitle(tr("What's new in {version}").format(version=__version__))
         layout = QVBoxLayout(dialog)
         for text in (
-            "Local Whisper now checks the detected language before forcing your selected "
-            "source language, so confident speech in another language is no longer rewritten "
-            "into the selected language: unselected microphone speech is rejected and other "
-            "players' unselected speech is announced.",
-            "All 1.3.6 features, including Qwen hearing number normalization, Capture "
-            "expressions and earlier fixes, remain available.",
+            "Speaker announcements for supported but unselected languages such as Korean, "
+            "Japanese or Chinese now show the 【Speaking …】 notice instead of an empty "
+            "Speaker row.",
+            "All 1.3.7 features, including the local Whisper selected-language guard, Qwen "
+            "hearing number normalization and Capture expressions, remain available.",
         ):
             label = QLabel("• " + tr(text))
             label.setWordWrap(True)

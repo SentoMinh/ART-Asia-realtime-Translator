@@ -711,9 +711,10 @@ class SpeechEngine:
                 self._display_only_since.pop(line.id, None)
 
     def _announce(self, lang: str, segment: Segment) -> None:
-        """Someone speaks a language the program does not translate (the hearing engine was
-        at least 80% sure): the window only says so, e.g. "【Speaking Spanish】". Said once per
-        while, not for every sentence, and "the language heard last" stays as it was."""
+        """Someone speaks a language outside the selected source languages (the hearing
+        engine was at least 80% sure): the window only says so, e.g. "【Speaking Spanish】".
+        Said once per while, not for every sentence, and "the language heard last" stays
+        as it was."""
         stream = segment.capture or SPEAKER
         last, when = self._announced.get(stream, ("", 0.0))
         if lang == last and self._clock() - when < ANNOUNCE_S:
