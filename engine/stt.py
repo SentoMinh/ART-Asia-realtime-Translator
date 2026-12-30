@@ -6,7 +6,9 @@ Two kinds of engine with the same interface, picked in Settings → Models:
                  Gemini, Qwen, OpenRouter, or any OpenAI-compatible address
 In the benchmark Whisper heard 94-96% right on a clean mic and 87-96% with music behind the voice.
 
-Language focus. With a language given, the model is held to it. Without one ("They speak:
+Language focus. With a language given, the model is held to it unless Whisper confidently
+detects another language first: a forced language token would translate that speech into the
+selected language and hide it from the source-language filters. Without one ("They speak:
 Auto-detect") the engines focus on the program's own languages: a language outside them is
 believed only when the model is at least 80% sure. Otherwise the sentence is taken as the main
 language that fits best. That stops noise and half-heard words from turning into Spanish or
@@ -534,16 +536,40 @@ class LocalWhisper:
         except Exception as error:
             raise SttError(f"the speech model failed: {error}") from error
 
+    def _detect_language(self, samples: np.ndarray) -> tuple[str, float] | None:
+        """Ask the loaded Whisper model what language it hears before a forced decode.
+        A forced language token makes Whisper translate/rewrite speech from another
+        language into the selected one, hiding unselected speech from script filters."""
+        detect = getattr(self._model, "detect_language", None)
+        if not callable(detect):
+            return None
+        try:
+            code, probability, _ = detect(samples)
+            return str(code or ""), float(probability or 0.0)
+        except Exception as error:
+            log.info("local Whisper language check failed: %s", error)
+            return None
+
     def _transcribe_once(self, samples: np.ndarray, lang: str | None, prefer: tuple, vietnamese: bool) -> Heard:
         if lang == "zh":
             # "Chinese" means Mandarin or Cantonese: let the model tell which one it hears.
             # A mixed line (English words and Chinese characters) keeps the first answer:
             # asking again as Chinese would turn the English part into Chinese characters.
             text, info = self._run(samples, None)
-            if info.language not in CHINESE and not has_han(text):
+            if (info.language not in CHINESE and not has_han(text)
+                    and float(getattr(info, "language_probability", 1.0) or 0.0) < SURE):
+                # Only retry as Chinese when the first answer is unsure; confident English
+                # (or another language) stays unselected instead of being translated to Chinese.
                 text, info = self._run(samples, "zh")
         else:
-            text, info = self._run(samples, lang)
+            target = lang
+            if lang is not None:
+                detected = self._detect_language(samples)
+                if detected and detected[0] and detected[0] != lang and detected[1] >= SURE:
+                    log.info("local Whisper selected=%s detected=%s (%.2f); transcribing as %s",
+                             lang, detected[0], detected[1], detected[0])
+                    target = detected[0]
+            text, info = self._run(samples, target)
         if vietnamese and info.language != "vi":
             return Heard("", info.language)
         if not vietnamese and lang is None and info.language not in MAIN_LANGS and info.language_probability < SURE:

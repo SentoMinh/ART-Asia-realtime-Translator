@@ -4,7 +4,9 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
-> **Release status:** the latest published GitHub release is **v1.3.6**. The local `dist/1.3.1/` build is older and preserved.
+> **Release status:** the latest published GitHub release is **v1.3.7**. The local `dist/1.3.1/` build is older and preserved.
+
+**1.3.7** fixes selected-language handling in local Whisper: it checks the detected language before forcing the chosen source language, so speaking Chinese while only English is selected is rejected/announced instead of being rewritten into English (`He's gone.`).
 
 **1.3.6** enables Inverse Text Normalization (ITN) for Qwen (Alibaba Cloud) hearing, turning spoken numbers in Chinese and English audio into digits (for example `一百二十三` or `one hundred twenty-three` → `123`).
 
@@ -46,6 +48,12 @@ active application and shows a clear message when several are active.
 
 This is source behavior. Live application-audio capture quality, Windows 10 and packaged
 builds were not exercised for this change.
+
+## What's new in 1.3.7
+
+- **Local Whisper language guard**: before forcing a single selected source language, `LocalWhisper` now runs Whisper's language detection. If another language is detected with at least 80% confidence, it transcribes in that detected language instead of forcing the selected language token, preventing Whisper from translating `他走了` into `He's gone.` when only English is selected. Unselected microphone speech is rejected (typing cancelled); confident unselected speaker speech is announced as `【Speaking …】`. The existing low-confidence retry in the selected language remains for accented or short speech.
+- **Chinese forced-decode guard**: when Chinese is selected, a confident non-Chinese detection is kept instead of being rewritten into Chinese; mixed lines containing Han characters are unchanged.
+- **Update notice**: the What's new dialog copy is updated for 1.3.7 with Chinese and Vietnamese translations.
 
 ## What's new in 1.3.6
 
@@ -273,10 +281,10 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.3.6 `
+powershell -File tools\build.ps1 -DistPath dist\1.3.7 `
   -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.6 `
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.7 `
   -MixerBuild <validated-mixer-dir>
 ```
 
@@ -287,7 +295,7 @@ Check the packaged program with isolated settings:
 ```powershell
 $env:APPDATA = "$PWD\selfcheck\appdata"
 $env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
-.\dist\1.3.6\VRChat-Translator.exe --selfcheck
+.\dist\1.3.7\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 

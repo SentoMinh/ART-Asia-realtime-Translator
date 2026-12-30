@@ -1,5 +1,31 @@
 # Change log
 
+## 1.3.7 - 30 December 2026 - Local Whisper selected-language guard
+
+Source and release version is **1.3.7** (published 30 December 2026). Full test suite:
+**1,252 tests passed in 55.24 s** on 30 December 2026. The packaged one-file EXE and
+folder build passed `--selfcheck` under isolated AppData; live VRChat/GPU/headset checks
+remain unverified.
+
+- **Selected-language Whisper fix:** with a single explicit source language, `LocalWhisper`
+  forced that language token into faster-whisper, which made Whisper translate speech in
+  another language into the selected language (for example Chinese `他走了` under
+  English-only selection became `He's gone.` and bypassed the script filter). `LocalWhisper`
+  now runs Whisper's language detection first; when another language is detected at >= 80%
+  confidence it transcribes with that detected language instead of forcing the selected
+  token. Unselected microphone speech is therefore rejected and typing is cancelled;
+  confident unselected speaker speech is announced as `【Speaking …】`. Low-confidence
+  detections still retry with the selected language, preserving guidance for accented or
+  short speech.
+- **Chinese selection guard:** when Chinese is selected, a confident non-Chinese detection
+  is kept as that language (so unselected English is rejected/announced) instead of being
+  rewritten by a forced `zh` retry; mixed lines with Han characters keep the existing path.
+- **Update notice and docs:** What's new dialog copy is updated for 1.3.7 and translated in
+  both `_ZH` and `_VI`; README, project guide, recognition report, architecture notes and
+  version references updated. Regression tests cover confident language mismatch, uncertain
+  detection fallback, Chinese forced-decode guard, microphone rejection and speaker
+  announcement through a fake faster-whisper model.
+
 ## 1.3.6 - 30 December 2026 - Qwen hearing Inverse Text Normalization
 
 Source and release version is **1.3.6** (published 30 December 2026). Full test suite:
