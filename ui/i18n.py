@@ -4,6 +4,8 @@ from __future__ import annotations
 UI_LANGS = {"en": "English", "zh": "中文", "vi": "Tiếng Việt"}   # shown in their own language
 
 _ZH = {
+    "Cycle text size": "切换文字大小",
+    "Cycle panel darkness": "切换面板明晷",
     "Hungarian": "匈牙利语",
     "VAD timing": "语音检测时长",
     "Microphone VAD": "麦克风语音检测",
@@ -530,6 +532,8 @@ _ZH = {
 }
 
 _VI = {
+    "Cycle text size": "Đổi cỡ chữ",
+    "Cycle panel darkness": "Đổi độ tối bảng",
     "Hungarian": "Tiếng Hungary",
     "VAD timing": "Thời gian VAD",
     "Microphone VAD": "VAD micrô",

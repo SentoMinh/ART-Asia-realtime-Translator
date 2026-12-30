@@ -37,6 +37,7 @@ class WristPanel(QWidget):
     changed = Signal()     # it would look different if drawn again
     interaction_changed = Signal()  # input feedback is sent immediately, without the text debounce
     toggle_requested = Signal(str)
+    look_requested = Signal(str)
     languages_requested = Signal(str, list)
     swap_requested = Signal()
 
@@ -65,8 +66,8 @@ class WristPanel(QWidget):
         root.setContentsMargins(14, 10, 14, 12)
         root.setSpacing(4)
         head = QHBoxLayout()
-        head.setContentsMargins(6, 0, 6, 0)
-        head.setSpacing(8)
+        head.setContentsMargins(2, 0, 2, 0)
+        head.setSpacing(4)
         self.dot = QLabel()
         self.status = QLabel()
         self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -78,6 +79,10 @@ class WristPanel(QWidget):
         self.mic = self._button("mic", "My mic → chatbox", lambda: self.toggle_requested.emit("mic_on"))
         self.speaker = self._button("speaker", "Other players → subtitles",
                                     lambda: self.toggle_requested.emit("subtitles_on"))
+        self.text_size = self._button(None, "Cycle text size",
+                                      lambda: self.look_requested.emit("font_px"), label="Aa")
+        self.darkness = self._button(None, "Cycle panel darkness",
+                                     lambda: self.look_requested.emit("backdrop"), label="◐")
         head.addWidget(self.dot, 0, Qt.AlignVCenter)
         head.addWidget(self.status, 1)
         head.addWidget(self.my_lang)
@@ -85,6 +90,12 @@ class WristPanel(QWidget):
         head.addWidget(self.their_lang)
         head.addWidget(self.mic)
         head.addWidget(self.speaker)
+        look_row = QHBoxLayout()
+        look_row.setContentsMargins(0, 0, 0, 0)
+        look_row.setSpacing(4)
+        look_row.addStretch(1)
+        look_row.addWidget(self.text_size)
+        look_row.addWidget(self.darkness)
         self.log = LogView()
         self.log.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         # nothing behind the rows but the panel's own plate, whatever the program's style says
@@ -95,6 +106,7 @@ class WristPanel(QWidget):
             f"QScrollBar::handle:vertical {{ background: {theme.ACCENT}; border-radius: 3px; min-height: 40px; }}"
             f"QScrollBar::handle:vertical:hover {{ background: {theme.ACCENT_HOVER}; }}")
         root.addLayout(head)
+        root.addLayout(look_row)
         # Keep choices inside the rendered panel so the VR pointer can select them.
         self.language_menu = QWidget()
         choices = QGridLayout(self.language_menu)
@@ -123,16 +135,16 @@ class WristPanel(QWidget):
         self.retranslate()
         self.show()
 
-    def _button(self, icon, text, callback):
+    def _button(self, icon, text, callback, label=None):
         button = QToolButton()
         button.setMinimumSize(44, 44)
         if icon:
             button.setIcon(theme.icon(icon, size=26))
             button.setIconSize(QSize(26, 26))
         else:
-            button.setText(tr(text))
+            button.setText(tr(label if label is not None else text))
         button.clicked.connect(callback)
-        self._tips.append((button, text, icon))
+        self._tips.append((button, text, icon, label))
         return button
 
     def scroll(self, pixels: int) -> None:
@@ -203,7 +215,7 @@ class WristPanel(QWidget):
 
     def point(self, uv: tuple[float, float] | None, held: bool = False) -> None:
         """Select buttons on release or drag the scrollbar while held; leaving cancels."""
-        point = QPoint(int(uv[0] * self.width()), int(uv[1] * self.height())) if uv is not None else None
+        point = QPoint(round(uv[0] * self.width()), round(uv[1] * self.height())) if uv is not None else None
         bar = self.log.verticalScrollBar()
         old_scroll = bar.value()
         if point is None or not held or not bar.isVisible() or bar.maximum() <= bar.minimum():
@@ -241,15 +253,18 @@ class WristPanel(QWidget):
             self._pressed_button = target
         if self._pressed_button is not None:
             self._pressed_button.setDown(held and target is self._pressed_button)
+        clicked = False
         if not held and self._held:
             pressed, self._pressed_button = self._pressed_button, None
             if pressed is not None and pressed is target:
+                clicked = True
                 pressed.click()
         changed = (held != self._held or bar.value() != old_scroll
                    or (previous is not None and previous.isDown() != was_down))
         self._held = held
         if changed:
             self.interaction_changed.emit()
+        return clicked
 
     @property
     def pointer(self):
@@ -297,11 +312,11 @@ class WristPanel(QWidget):
     def retranslate(self) -> None:
         """After the window's language changed."""
         self.status.setText(tr(self._status.text))
-        for button, text, icon in self._tips:
+        for button, text, icon, label in self._tips:
             button.setToolTip(tr(text))
             button.setAccessibleName(tr(text))
             if not icon:
-                button.setText(tr(text))
+                button.setText(tr(label if label is not None else text))
         self.set_languages(*self._languages)
         self.language_hint.setText(tr("Choose up to 3 languages. Tap a selected language to remove it."))
         self.log.refresh()

@@ -12,8 +12,10 @@ Only explicitly configured models of the selected service are tried.
 """
 from __future__ import annotations
 
+import re
 import time
 import threading
+import unicodedata
 from collections import OrderedDict
 
 from vrc.translate import (TARGET_NAMES, TranslateError, chat_messages, is_chat_response,
@@ -190,6 +192,27 @@ class Chain:
             self.on_switch(name)
 
 
+_FILLER_WORDS = frozenset((
+    "uh", "uhh", "uhm", "um", "umm", "ah", "ahh", "eh", "er", "erm", "hm", "hmm",
+    "mm", "mmm",
+))
+
+
+def _cache_text(text: str) -> str:
+    """NFC and collapsed outer/internal whitespace only: casing and punctuation stay exact
+    because they can change a translation (for example 'Really?' vs 'Really!')."""
+    return " ".join(unicodedata.normalize("NFC", text).split())
+
+
+def _is_filler(text: str) -> bool:
+    """True only when the whole line is non-lexical filler such as 'uh' or 'Um...'."""
+    normalized = unicodedata.normalize("NFC", text)
+    if any(ch.isdigit() for ch in normalized):
+        return False
+    tokens = re.findall(r"[^\W_]+", normalized.casefold())
+    return bool(tokens) and len(tokens) <= 4 and all(token in _FILLER_WORDS for token in tokens)
+
+
 class Remembered:
     """A local model decodes greedily, so the same line always gets the same translation: a line
     heard again (music, a greeting, a cough the hearing model writes as "T.") skips the model."""
@@ -200,11 +223,17 @@ class Remembered:
         self._answers: OrderedDict[tuple, str] = OrderedDict()
         self._lock = threading.Lock()
 
+    @staticmethod
+    def _key(text: str, target: str, likely_source: str, heard: bool) -> tuple:
+        return (_cache_text(text), target, likely_source, heard)
+
     def prepare(self) -> None:
         self._translator.prepare()
 
     def translate(self, text: str, target: str, likely_source: str = "", heard: bool = False) -> str:
-        key = (text, target, likely_source, heard)
+        if _is_filler(text):
+            return text
+        key = self._key(text, target, likely_source, heard)
         with self._lock:
             if key in self._answers:
                 self._answers.move_to_end(key)
@@ -218,13 +247,15 @@ class Remembered:
 
     def translate_many(self, text, targets, likely_source="", heard=False):
         """Answers already remembered cost nothing; the misses go to the model in one call."""
+        if _is_filler(text):
+            return {target: text for target in targets}, {}
         batch = getattr(self._translator, "translate_many", None)
         if batch is None:
             return None
         values, errors, missing = {}, {}, []
         with self._lock:
             for target in targets:
-                key = (text, target, likely_source, heard)
+                key = self._key(text, target, likely_source, heard)
                 if key in self._answers:
                     self._answers.move_to_end(key)
                     values[target] = self._answers[key]
@@ -239,7 +270,7 @@ class Remembered:
             errors.update(problems)
             with self._lock:
                 for target, answer in answers.items():
-                    self._answers[(text, target, likely_source, heard)] = answer
+                    self._answers[self._key(text, target, likely_source, heard)] = answer
                     if len(self._answers) > self._size:
                         self._answers.popitem(last=False)
         return values, errors

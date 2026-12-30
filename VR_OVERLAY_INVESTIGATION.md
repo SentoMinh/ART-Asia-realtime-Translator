@@ -1,6 +1,6 @@
 # SteamVR cursor investigation — 30 October 2026
 
-Status: the focused overlay fix was completed for 1.0.8, shipped in later releases and remains in release **1.3.3**. The 1.0.8 investigation below records the original behavior at the 1.0.8 development head and the final validation. The 1.2.0 suite passed **859 tests**, and the packaged self-check passed. No saved model/provider changes or live SteamVR session were performed. Active input code uses an **8 ms** cursor timer (`CURSOR_TICK_MS`, ~120–125 Hz), not 16 ms; panel redraws remain capped at 30 Hz and disabled/idle polling is 1000 ms.
+Status: the focused overlay fix was completed for 1.0.8, shipped in later releases and remains in release **1.3.4**. The 1.0.8 investigation below records the original behavior at the 1.0.8 development head and the final validation. The 1.2.0 suite passed **859 tests**, and the packaged self-check passed. No saved model/provider changes or live SteamVR session were performed. Active input code uses an **8 ms** cursor timer (`CURSOR_TICK_MS`, ~120–125 Hz), not 16 ms; panel redraws remain capped at 30 Hz and disabled/idle polling is 1000 ms.
 
 ## Findings reproduced locally
 

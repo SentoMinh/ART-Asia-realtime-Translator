@@ -35,6 +35,7 @@ OFF = "Off"
 WAITING = "Waiting for SteamVR"
 NO_CONTROLLER = "SteamVR is running; that controller is off"
 ON = "On your wrist"
+LOOK_STOPS = {"font_px": (18, 24, 30, 36), "backdrop": (40, 60, 80, 100)}
 
 
 def steamvr_running() -> bool:
@@ -84,6 +85,7 @@ class WristDisplay(QObject):
         self._diagnostics = Diagnostics() if os.environ.get("VRCT_VR_DIAGNOSTICS") == "1" else None
         panel.changed.connect(self._panel_changed)
         panel.interaction_changed.connect(self._interaction_changed)
+        panel.look_requested.connect(self._cycle_look)
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.PreciseTimer)
         self._timer.timeout.connect(self.tick)
@@ -108,6 +110,23 @@ class WristDisplay(QObject):
         self._urgent = True
         self._panel_at = None            # a new place or look reaches SteamVR at once
         self.tick()
+
+    def _cycle_look(self, name: str) -> None:
+        """Cycle text size or panel darkness from the wrist without opening desktop settings."""
+        stops = LOOK_STOPS.get(name)
+        if not stops:
+            return
+        current = getattr(self.settings, name)
+        choice = next((value for value in stops if value > current), stops[0])
+        setattr(self.settings, name, choice)
+        self.settings.clean()
+        try:
+            self._save(self.settings)
+        except OSError:
+            pass
+        self._urgent = True
+        self._panel_at = None
+        self._follow_settings()
 
     def _panel_changed(self) -> None:
         self._dirty = True
@@ -143,10 +162,11 @@ class WristDisplay(QObject):
         self._amount = 0.0
         self._looking = False
 
-    def _interact(self, world_panel, now: float, elapsed: float, valid: bool = True) -> None:
+    def _interact(self, world_panel, now: float, elapsed: float, valid: bool = True) -> bool:
+        """Handle pointer input this tick; True when a panel button was clicked."""
         if world_panel is None or not valid:
             self._cancel_pointer("tracking")   # no usable pose: the interaction ends at once
-            return
+            return False
         engaged = self._looking and self._amount >= 0.5
         if engaged:
             self._engaged_at = now
@@ -158,7 +178,7 @@ class WristDisplay(QObject):
                    and now - self._engaged_at <= HOLD_GRACE_S)
         if not engaged and not holding:
             self._cancel_pointer("gaze_or_fade")
-            return
+            return False
         other = "right" if self.settings.hand == "left" else "left"
         if other != self._pointing_hand:
             self._cancel_pointer("hand_changed")
@@ -166,16 +186,16 @@ class WristDisplay(QObject):
         state = self.overlay.pointer_state(other)
         if state is None:
             self._cancel_pointer("tracking_or_input")
-            return
+            return False
         aim, held, scroll = state
         if not math.isfinite(scroll):
             self._cancel_pointer("invalid_input")
-            return
+            return False
         uv = pose.pointer_coordinates(aim, world_panel, self.settings.width_cm / 100, SIZE[1] / SIZE[0])
         if uv is None or not (0 <= uv[0] < 1 and 0 <= uv[1] < 1):
             if not engaged:
                 self._cancel_pointer("gaze_or_fade")   # the ray left while the wearer looked away
-                return
+                return False
             self.panel.point(None)
             self._input_armed = not held
             self._scroll_residual = 0.0
@@ -189,13 +209,13 @@ class WristDisplay(QObject):
                 self._visual_uv = self._last_hit_at = None
             if self._diagnostics is not None:
                 self._diagnostics.loss("edge_miss" if near_edge else "invalid_ray_or_miss")
-            return
+            return False
         # A trigger held before looking/pointing/reconnecting must be released before it can click.
         if not held:
             self._input_armed = True
         elif holding and not self.panel.pointer[1]:
             self._input_armed = False      # a look-away keeps a press going but never starts one
-        self.panel.point(uv, held and self._input_armed)
+        clicked = self.panel.point(uv, held and self._input_armed)
         self._visual_uv = self.panel.pointer[0]
         self._last_hit_at = now
         if abs(scroll) > 0.2:
@@ -213,6 +233,7 @@ class WristDisplay(QObject):
                 self._dirty = self._scrolled = True
         else:
             self._scroll_residual = 0.0
+        return clicked
 
     def _send_pointer(self) -> None:
         _, held = self.panel.pointer
@@ -345,8 +366,11 @@ class WristDisplay(QObject):
             was_hidden = self._amount <= 0.01
             fade = FADE_PER_S * elapsed
             self._amount += min(max(wanted - self._amount, -fade), fade)
-            self._interact(world_panel, now, elapsed, valid)
-            self._follow_settings()
+            clicked = self._interact(world_panel, now, elapsed, valid)
+            if clicked:
+                # Only a click can change window settings inside this tick; external changes
+                # are read once at the top of the next tick, avoiding a second 125 Hz scan.
+                self._follow_settings()
             # The first cursor needs the panel image dimensions. Initialize that texture
             # before sending a cursor; all subsequent feedback precedes panel drawing.
             first_picture = self._amount > 0.01 and self._sent is None

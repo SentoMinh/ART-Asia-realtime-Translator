@@ -1,5 +1,28 @@
 # Change log
 
+## 1.3.4 - 30 December 2026 - Translation-memory normalization and wrist quick controls
+
+Source and release version is **1.3.4** (published 30 December 2026). Full test suite:
+**1,174 tests passed in 58.87 s** on 30 December 2026. The packaged one-file EXE and
+folder build passed `--selfcheck` under isolated AppData; live VRChat/GPU/headset,
+long-session OpenVR profiling and physical-mute switch checks remain unverified.
+
+- **Translation memory (Task 5):** local `Remembered` cache keys normalize Unicode NFC and
+  outer/internal whitespace while keeping casing and punctuation exact (for example
+  `Really?` and `Really!` stay separate). Pure non-lexical filler lines such as `uh`,
+  `um`, `Uh...` bypass the local model unchanged; the old exact cache remains the model of
+  record and no risky punctuation/casing merge was added.
+- **VR wrist quick controls (Task 6):** the wrist panel adds `Aa` (cycle text size through
+  18/24/30/36 px) and `◐` (cycle panel darkness through 40/60/80/100%) buttons on a compact
+  row below the main controls, wired to `WristDisplay` and saved in `vr.json`.
+- **VR performance polish:** `WristDisplay` no longer rescans window settings a second time
+  on every 125 Hz cursor tick; it rescans after a wrist click or on the next tick for
+  external changes. Cursor coordinates round to the nearest pixel instead of truncating,
+  avoiding one-pixel jumps at button centres. I18n adds both quick-tool strings to `_ZH`
+  and `_VI`.
+- **Regression tests:** cache normalization/filler short-circuit, quick-button cycling and
+  saving, layout/pointer rounding and VR settings/upload behavior.
+
 ## 1.3.3 - 30 December 2026 - Microphone endpoint mute detection
 
 Source and release version is **1.3.3** (published 30 December 2026). Full test suite:
