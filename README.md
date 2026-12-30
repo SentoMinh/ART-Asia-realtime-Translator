@@ -4,7 +4,9 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
-> **Release status:** the latest published GitHub release is **v1.3.4**. The local `dist/1.3.1/` build is older and preserved.
+> **Release status:** the latest published GitHub release is **v1.3.5**. The local `dist/1.3.1/` build is older and preserved.
+
+**1.3.5** adds the **Capture expressions** switch under Settings → Translation: when on, standalone interjections and laughter such as `haizz`, `ummm`, `oh` and `hahaha` are kept in subtitles and chatbox messages without calling a translation model; when off, they are ignored.
 
 **1.3.4** adds wrist quick controls (`Aa` text size, `◐` panel darkness), normalizes local translation-memory whitespace and skips pure filler lines, and trims VR display tick work.
 
@@ -42,6 +44,13 @@ active application and shows a clear message when several are active.
 
 This is source behavior. Live application-audio capture quality, Windows 10 and packaged
 builds were not exercised for this change.
+
+## What's new in 1.3.5
+
+- **Capture expressions**: Settings → Translation has a new **Capture expressions** switch, off by default. When on, standalone interjections and laughter such as `haizz`, `ummm`, `oh` and `hahaha` are kept as original subtitles and chatbox lines without calling a translation model. When off, those lines are ignored. Recognized ordinary words, greetings and sentences that merely contain an expression are unaffected.
+- **Broad expression recognition**: covers common English/Vietnamese interjections and laughter, repeated laughter and sighs, Chinese/Japanese/Korean interjections, long vowel marks and small kana; ambiguous lexical words such as `嘻哈` (hip-hop), `야자` (palm/evening study) and `もう` (already) are rejected, and lines containing digits are not treated as expressions.
+- **Expression display and chatbox**: expression rows show the original text once with no fake translation arrow or language announcement, even if recognition attaches an unlisted language; the chatbox sends the expression once. Repeated short expressions keep the existing 15 s music-loop suppression.
+- **Update notice**: the What's new dialog now lists current release highlights with Chinese and Vietnamese translations.
 
 ## What's new in 1.3.4
 
@@ -257,10 +266,10 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.3.4 `
+powershell -File tools\build.ps1 -DistPath dist\1.3.5 `
   -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.4 `
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.5 `
   -MixerBuild <validated-mixer-dir>
 ```
 
@@ -271,7 +280,7 @@ Check the packaged program with isolated settings:
 ```powershell
 $env:APPDATA = "$PWD\selfcheck\appdata"
 $env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
-.\dist\1.3.4\VRChat-Translator.exe --selfcheck
+.\dist\1.3.5\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 

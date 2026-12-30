@@ -69,6 +69,7 @@ class Settings:
     translating: str = field(default_factory=services.default_service)
     show_original: bool = True      # show the heard text above its translation
     expressive_subtitles: bool = False  # optional text-cue emojis and source ?/! punctuation
+    capture_expressions: bool = False  # keep standalone expressions such as haizz, oh, hahaha
     font_px: int = 17
     backdrop: int = 85              # percent; 0 = only the text floats over the game
     always_on_top: bool = True

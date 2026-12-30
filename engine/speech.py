@@ -26,6 +26,7 @@ from ui.backend import AUTO, LANGS, Utterance
 from vrc.translate import TranslateError, translate_targets
 
 from . import services
+from .expressions import is_expression
 from .stt import (CloudHearing, SURE, SttError, is_mixed_script, source_script_ok,
                   source_script_problem, text_in_language, written_language)
 from .local_inference import LocalHearing
@@ -600,10 +601,16 @@ class SpeechEngine:
             if source == MIC:
                 self._typing("typing_cancelled")
             return
-        if source == SPEAKER and heard.lang not in LANGS:
+        expression = is_expression(text)
+        if expression and not getattr(settings, "capture_expressions", False):
+            log.info("ignored %s expression: %s", source, text[:120])
+            if source == MIC:
+                self._typing("typing_cancelled")
+            return
+        if not expression and source == SPEAKER and heard.lang not in LANGS:
             self._announce(heard.lang, segment)
             return
-        explicit = AUTO not in languages
+        explicit = AUTO not in languages and not expression
         if explicit:
             # Confident speech in an unselected supported language is announced, not translated.
             if (source == SPEAKER and heard.lang in LANGS and heard.lang not in languages
@@ -653,7 +660,7 @@ class SpeechEngine:
         if source == SPEAKER:
             if self._is_repeat(text, segment.capture or SPEAKER):
                 return
-            if heard.lang in LANGS:
+            if heard.lang in LANGS and not expression:
                 self.backend.last_heard = heard.lang
             target = settings.panel_languages()[0]
         else:
@@ -662,9 +669,11 @@ class SpeechEngine:
                          mic_generation=segment.mic_generation,
                          capture=segment.capture, capture_generation=segment.capture_generation,
                          capture_name=segment.capture_name,
-                         src_lang=heard.lang, dst_lang=target,
-                         panel_targets=tuple(settings.panel_languages()),
-                         chatbox_targets=tuple(settings.chatbox_languages(self.backend.last_heard))
+                         src_lang="" if expression else heard.lang,
+                         dst_lang="" if expression else target,
+                         panel_targets=() if expression else tuple(settings.panel_languages()),
+                         chatbox_targets=(() if expression else tuple(
+                             settings.chatbox_languages(self.backend.last_heard)))
                          if source == MIC else ())
         if self._stopped.is_set():
             return
@@ -773,6 +782,9 @@ class SpeechEngine:
             return
         started = self._clock()
         line = dataclasses.replace(line, final=True)    # a copy: the window holds the first one
+        if is_expression(line.original):
+            self._finish_expression(line, segment, display_only)
+            return
         def show_progress(translations):
             ready = tuple((code, translations[code]) for code in line.panel_targets if translations.get(code))
             if (ready and not self._stopped.is_set()
@@ -810,5 +822,22 @@ class SpeechEngine:
             line.source == SPEAKER and not display_only and self.backend.settings.chatbox_speaker)
         if send and hasattr(self.backend, "send_to_chatbox"):
             self.backend.send_to_chatbox(line)           # it shows the line again, with "sent"
+        else:
+            self.backend.utterance.emit(line)
+
+    def _finish_expression(self, line: Utterance, segment: Segment, display_only: bool) -> None:
+        """Keep a standalone expression without calling a model. The subtitle shows the
+        original expression; the chatbox sends it once when this line is eligible for the
+        chatbox. Translation targets and language labels are cleared because an expression
+        is not translated."""
+        line = dataclasses.replace(
+            line, final=True, translation="", panel_translations=(),
+            chatbox_translations=(), panel_targets=(), src_lang="", dst_lang="",
+            latency_ms=int((self._clock() - segment.speech_end) * 1000))
+        log.info("%s expression line=%d kept: %s", line.source, line.id, line.original[:120])
+        send = line.source == MIC or (
+            line.source == SPEAKER and not display_only and self.backend.settings.chatbox_speaker)
+        if send and hasattr(self.backend, "send_to_chatbox"):
+            self.backend.send_to_chatbox(line)
         else:
             self.backend.utterance.emit(line)

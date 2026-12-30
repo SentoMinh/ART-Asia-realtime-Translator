@@ -4,6 +4,8 @@ from __future__ import annotations
 UI_LANGS = {"en": "English", "zh": "中文", "vi": "Tiếng Việt"}   # shown in their own language
 
 _ZH = {
+    "Capture expressions": "捕捉语气词",
+    "Keep short spoken expressions such as haizz, ummm, oh, hahaha in subtitles and chatbox. Turn off to ignore them.": "保留 haizz、ummm、oh、hahaha 等短暂语气词，显示在字幕和聊天框中。关闭时将忽略它们。",
     "Cycle text size": "切换文字大小",
     "Cycle panel darkness": "切换面板明晷",
     "Hungarian": "匈牙利语",
@@ -85,10 +87,9 @@ _ZH = {
     "Skip": "跳过",
     "Get Started": "开始使用",
     "SteamVR controller input updates more often, with consistent scrolling and fading speeds.": "SteamVR 控制器输入更新更频繁，滚动和淡入淡出速度保持一致。",
-    "First-time setup now asks for your language, recommends local models, and can save a named self-hosted service.": "首次启动设置现在会询问您的语言，推荐本地模型，并可保存一个命名的自托管服务。",
-    "The guided manual highlights each control, and highlighted buttons can be clicked directly.": "引导手册会高亮每个控件，高亮的按钮可以直接点击。",
-    "Toolbar utilities now live in the More-actions arrow, with Settings beside the pin.": "工具栏实用功能现在位于“更多操作”箭头中，设置按钮位于置顶按钮旁。",
-    "The music dialog warns when very loud music can affect translation.": "音乐窗口会在音乐声过大可能影响翻译时显示警告。",
+    "Settings now has Capture expressions to keep standalone interjections and laughter such as haizz, ummm, oh and hahaha in subtitles and chatbox.": "设置新增“捕捉语气词”，可在字幕和聊天框中保留 haizz、ummm、oh、hahaha 等独立语气词和笑声。",
+    "When Capture expressions is on, those lines are kept without calling a translation model; when off, they are ignored.": "开启“捕捉语气词”时，这些句子会直接保留且不调用翻译模型；关闭时则忽略它们。",
+    "Wrist quick controls Aa and ◐ cycle text size and panel darkness directly on the SteamVR wrist panel.": "手腕快捷按钮 Aa 和 ◐ 可直接在 SteamVR 手腕面板切换文字大小和面板明暗。",
     "Brief pointer movements across the panel edge keep the cursor visible while cancelling clicks safely.": "指针短暂移出面板边缘时，光标会保持可见，同时安全取消点击操作。",
     "This is a local test build. Please check cursor movement, buttons and scrolling in your headset.": "这是本地测试版本。请在头显中检查光标移动、按钮和滚动操作。",
     "English, Chinese, Cantonese, Vietnamese, Japanese, Korean": "英语、普通话、粤语、越南语、日语、韩语",
@@ -532,6 +533,8 @@ _ZH = {
 }
 
 _VI = {
+    "Capture expressions": "Ghi nhận câu biểu cảm",
+    "Keep short spoken expressions such as haizz, ummm, oh, hahaha in subtitles and chatbox. Turn off to ignore them.": "Giữ các câu biểu cảm ngắn như haizz, ummm, oh, hahaha trong phụ đề và chatbox. Tắt để bỏ qua chúng.",
     "Cycle text size": "Đổi cỡ chữ",
     "Cycle panel darkness": "Đổi độ tối bảng",
     "Hungarian": "Tiếng Hungary",
@@ -613,10 +616,9 @@ _VI = {
     "Skip": "Bỏ qua",
     "Get Started": "Bắt đầu",
     "SteamVR controller input updates more often, with consistent scrolling and fading speeds.": "Đầu vào tay cầm SteamVR được cập nhật thường xuyên hơn, với tốc độ cuộn và mờ dần ổn định.",
-    "First-time setup now asks for your language, recommends local models, and can save a named self-hosted service.": "Thiết lập lần đầu giờ hỏi ngôn ngữ, đề xuất mô hình cục bộ và có thể lưu dịch vụ tự lưu trữ có tên.",
-    "The guided manual highlights each control, and highlighted buttons can be clicked directly.": "Hướng dẫn trực quan làm nổi bật từng nút; có thể bấm trực tiếp vào nút đang được làm nổi bật.",
-    "Toolbar utilities now live in the More-actions arrow, with Settings beside the pin.": "Các tiện ích thanh công cụ giờ nằm trong mũi tên Thêm thao tác; Cài đặt ở cạnh nút ghim.",
-    "The music dialog warns when very loud music can affect translation.": "Cửa sổ nhạc cảnh báo khi nhạc quá lớn có thể ảnh hưởng đến chất lượng dịch.",
+    "Settings now has Capture expressions to keep standalone interjections and laughter such as haizz, ummm, oh and hahaha in subtitles and chatbox.": "Cài đặt có thêm mục Ghi nhận câu biểu cảm để giữ các tiếng đệm và tiếng cười độc lập như haizz, ummm, oh, hahaha trong phụ đề và chatbox.",
+    "When Capture expressions is on, those lines are kept without calling a translation model; when off, they are ignored.": "Khi bật Ghi nhận câu biểu cảm, các câu này được giữ nguyên mà không gọi mô hình dịch; khi tắt, chúng sẽ bị bỏ qua.",
+    "Wrist quick controls Aa and ◐ cycle text size and panel darkness directly on the SteamVR wrist panel.": "Hai nút nhanh trên cổ tay Aa và ◐ đổi cỡ chữ và độ tối bảng ngay trên bảng cổ tay SteamVR.",
     "Brief pointer movements across the panel edge keep the cursor visible while cancelling clicks safely.": "Khi con trỏ thoáng vượt ra ngoài mép bảng, con trỏ vẫn hiển thị và thao tác nhấn được hủy an toàn.",
     "This is a local test build. Please check cursor movement, buttons and scrolling in your headset.": "Đây là bản thử nghiệm cục bộ. Hãy kiểm tra chuyển động con trỏ, các nút và thao tác cuộn trong kính VR.",
     "English, Chinese, Cantonese, Vietnamese, Japanese, Korean": "Tiếng Anh, Trung, Quảng Đông, Việt, Nhật, Hàn",

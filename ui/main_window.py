@@ -904,11 +904,12 @@ class MainWindow(QWidget):
         dialog.setWindowTitle(tr("What's new in {version}").format(version=__version__))
         layout = QVBoxLayout(dialog)
         for text in (
-            "First-time setup now asks for your language, recommends local models, "
-            "and can save a named self-hosted service.",
-            "The guided manual highlights each control, and highlighted buttons can be clicked directly.",
-            "Toolbar utilities now live in the More-actions arrow, with Settings beside the pin.",
-            "The music dialog warns when very loud music can affect translation.",
+            "Settings now has Capture expressions to keep standalone interjections and laughter "
+            "such as haizz, ummm, oh and hahaha in subtitles and chatbox.",
+            "When Capture expressions is on, those lines are kept without calling a translation "
+            "model; when off, they are ignored.",
+            "Wrist quick controls Aa and ◐ cycle text size and panel darkness directly on the "
+            "SteamVR wrist panel.",
         ):
             label = QLabel("• " + tr(text))
             label.setWordWrap(True)

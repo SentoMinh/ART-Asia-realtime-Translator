@@ -179,6 +179,8 @@ class SettingsWindow(QDialog):
              self._switch("show_original")),
             ("Expressive subtitles", "Add small emojis and keep ? / ! in subtitles and chatbox messages. Based on text, not voice tone.",
              self._switch("expressive_subtitles")),
+            ("Capture expressions", "Keep short spoken expressions such as haizz, ummm, oh, hahaha in subtitles and chatbox. Turn off to ignore them.",
+             self._switch("capture_expressions")),
             ("Add my own words", "Include the original with typed translations. Microphone messages always include the original on its own line.",
              self._switch("chatbox_original")),
             ("Add Speaker words", "Send other players' translation and original words to your VRChat "

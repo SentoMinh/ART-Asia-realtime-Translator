@@ -1,5 +1,38 @@
 # Change log
 
+## 1.3.5 - 30 December 2026 - Capture expressions toggle
+
+Source and release version is **1.3.5** (published 30 December 2026). Full test suite:
+**1,246 tests passed in 92.86 s** on 30 December 2026. The packaged one-file EXE and
+folder build passed `--selfcheck` under isolated AppData; live VRChat/GPU/headset checks
+remain unverified.
+
+- **Capture expressions switch:** Settings → Translation adds **Capture expressions**
+  (default off). When on, standalone interjections and laughter such as `haizz`, `ummm`,
+  `oh` and `hahaha` are kept in subtitles and chatbox messages as their original text
+  without calling a translation model. When off, those lines are ignored (microphone typing
+  is cancelled, nothing is shown or sent). Ordinary words, greetings and sentences that
+  merely contain an expression are unchanged.
+- **Classifier:** `engine/expressions.py` matches standalone expression lines across
+  English/Vietnamese (interjections, sighs, laughter, fillers including `er`/`erm`/`ờ`),
+  Chinese, Japanese (including long vowel marks and small kana normalization) and Korean;
+  repeated Latin/Hangul/CJK laughter patterns are supported. Lines containing digits are
+  rejected, and ambiguous lexical words (`嘻哈` hip-hop, `야자` palm/evening study, `자야`,
+  and previously ambiguous `もう`/`はは`/`くす`) are rejected.
+- **Pipeline and display:** the on/off decision is fixed when the line is recognized, so
+  flipping the switch while a line is queued never sends it to the translator. Expression
+  rows clear translation targets/language metadata and show the original once (no fake
+  `SRC → TGT` arrow and no `【Speaking …】` announcement when STT assigns an unlisted
+  language). The chatbox sends an expression once rather than duplicating it; repeated
+  short expressions still obey the 15 s music-loop guard, and `last_heard` is unchanged.
+- **UI and i18n:** Settings switch and description, plus the updated What's new dialog
+  bullets, are translated in both `_ZH` and `_VI` (parity maintained). Settings persistence
+  uses the existing `Settings` loader with boolean validation.
+- **Regression tests:** parametrized classifier positive/negative cases across languages,
+  toggle on/off for microphone and speakers, mid-flight toggle flip, repeated-expression
+  suppression, unlisted-language speaker display, chatbox single-send, settings
+  persistence/switch and i18n key coverage.
+
 ## 1.3.4 - 30 December 2026 - Translation-memory normalization and wrist quick controls
 
 Source and release version is **1.3.4** (published 30 December 2026). Full test suite:
