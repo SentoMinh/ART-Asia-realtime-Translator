@@ -4,7 +4,9 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
-> **Release status:** the latest published GitHub release is **v1.3.5**. The local `dist/1.3.1/` build is older and preserved.
+> **Release status:** the latest published GitHub release is **v1.3.6**. The local `dist/1.3.1/` build is older and preserved.
+
+**1.3.6** enables Inverse Text Normalization (ITN) for Qwen (Alibaba Cloud) hearing, turning spoken numbers in Chinese and English audio into digits (for example `一百二十三` or `one hundred twenty-three` → `123`).
 
 **1.3.5** adds the **Capture expressions** switch under Settings → Translation: when on, standalone interjections and laughter such as `haizz`, `ummm`, `oh` and `hahaha` are kept in subtitles and chatbox messages without calling a translation model; when off, they are ignored.
 
@@ -44,6 +46,11 @@ active application and shows a clear message when several are active.
 
 This is source behavior. Live application-audio capture quality, Windows 10 and packaged
 builds were not exercised for this change.
+
+## What's new in 1.3.6
+
+- **Qwen hearing numbers**: Qwen (Alibaba Cloud) `qwen3-asr-flash` now sends `enable_itn: True`, so spoken numbers in Chinese and English audio become digits (for example `一百二十三` or `one hundred twenty-three` → `123`). ITN applies only to Chinese and English audio per the provider's API; other languages and all other hearing providers are unchanged.
+- **Update notice**: the What's new dialog now lists the 1.3.6 Qwen change with Chinese and Vietnamese translations.
 
 ## What's new in 1.3.5
 
@@ -266,10 +273,10 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.3.5 `
+powershell -File tools\build.ps1 -DistPath dist\1.3.6 `
   -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.5 `
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.6 `
   -MixerBuild <validated-mixer-dir>
 ```
 
@@ -280,7 +287,7 @@ Check the packaged program with isolated settings:
 ```powershell
 $env:APPDATA = "$PWD\selfcheck\appdata"
 $env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
-.\dist\1.3.5\VRChat-Translator.exe --selfcheck
+.\dist\1.3.6\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 

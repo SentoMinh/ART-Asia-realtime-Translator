@@ -1,5 +1,23 @@
 # Change log
 
+## 1.3.6 - 30 December 2026 - Qwen hearing Inverse Text Normalization
+
+Source and release version is **1.3.6** (published 30 December 2026). Full test suite:
+**1,246 tests passed in 54.91 s** on 30 December 2026. The packaged one-file EXE and
+folder build passed `--selfcheck` under isolated AppData; live VRChat/GPU/headset checks
+remain unverified.
+
+- **Qwen hearing ITN:** `CloudHearing` now sends `asr_options.enable_itn: True` for the
+  Qwen (Alibaba Cloud) `qwen3-asr-flash` hearing path. Per the provider API, Inverse Text
+  Normalization applies only to Chinese and English audio and converts spoken numbers such
+  as `一百二十三` or `one hundred twenty-three` into digits (`123`). Other languages and all
+  other hearing providers are unchanged; changing language selection still sends the
+  requested `asr_options.language` as before.
+- **Update notice:** the What's new dialog copy is updated for 1.3.6 and translated in both
+  `_ZH` and `_VI`, noting the Qwen change and that 1.3.5 features remain available.
+- **Regression tests:** Qwen request test now asserts `enable_itn` is `True` while keeping
+  the language-option and response parsing checks; i18n key/parity and notice tests updated.
+
 ## 1.3.5 - 30 December 2026 - Capture expressions toggle
 
 Source and release version is **1.3.5** (published 30 December 2026). Full test suite:

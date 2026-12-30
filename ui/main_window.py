@@ -904,12 +904,11 @@ class MainWindow(QWidget):
         dialog.setWindowTitle(tr("What's new in {version}").format(version=__version__))
         layout = QVBoxLayout(dialog)
         for text in (
-            "Settings now has Capture expressions to keep standalone interjections and laughter "
-            "such as haizz, ummm, oh and hahaha in subtitles and chatbox.",
-            "When Capture expressions is on, those lines are kept without calling a translation "
-            "model; when off, they are ignored.",
-            "Wrist quick controls Aa and ◐ cycle text size and panel darkness directly on the "
-            "SteamVR wrist panel.",
+            "Qwen (Alibaba Cloud) hearing now turns spoken Chinese and English numbers "
+            "into digits, for example 一百二十三 or one hundred twenty-three becomes 123.",
+            "Inverse text normalization applies only to Chinese and English audio; other "
+            "languages and all other hearing providers are unchanged.",
+            "Capture expressions and all other 1.3.5 features remain available.",
         ):
             label = QLabel("• " + tr(text))
             label.setWordWrap(True)

@@ -718,7 +718,7 @@ class CloudHearing:
     def _chat(style: str, model: str, sound: bytes, lang: str | None) -> dict:
         encoded = base64.b64encode(sound).decode()
         if style == "qwen":
-            options = {"enable_itn": False}
+            options = {"enable_itn": True}   # Chinese/English spoken numbers -> digits
             if lang:
                 options["language"] = lang
             return {"model": model, "asr_options": options, "messages": [{"role": "user", "content": [

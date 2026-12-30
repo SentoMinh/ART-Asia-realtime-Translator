@@ -1,6 +1,6 @@
 # Project priorities
 
-Updated 2026-12-30 for release **1.3.5** (local `dist/1.3.1/` build is older and preserved). See [CHANGELOG.md](CHANGELOG.md) for current release/source changes and [LATENCY_REPORT.md](LATENCY_REPORT.md) for the research and evidence index.
+Updated 2026-12-30 for release **1.3.6** (local `dist/1.3.1/` build is older and preserved). See [CHANGELOG.md](CHANGELOG.md) for current release/source changes and [LATENCY_REPORT.md](LATENCY_REPORT.md) for the research and evidence index.
 
 ## Current focus
 
