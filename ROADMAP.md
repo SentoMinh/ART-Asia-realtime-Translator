@@ -27,7 +27,9 @@ Remind the user of this deferred idea when planning the next project features. T
 Temporary demo previews opened during development should close automatically after a short preview or be closed when verification finishes. Do not leave demo instances running after completing a task.
 
 
-## Follow-up backlog (GitHub Issues)
+## Follow-up backlog (GitHub Project & Issues)
+
+Project board: [ART Translator Backlog](https://github.com/users/SentoMinh/projects/3)
 
 Tracked publicly so they can be picked up later:
 
