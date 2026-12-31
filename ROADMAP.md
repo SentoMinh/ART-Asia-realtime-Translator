@@ -1,12 +1,12 @@
 # Project priorities
 
-Updated 2026-12-30 for release **1.3.9** (local `dist/1.3.1/` build is older and preserved). See [CHANGELOG.md](CHANGELOG.md) for current release/source changes and [LATENCY_REPORT.md](LATENCY_REPORT.md) for the research and evidence index.
+Updated 2026-12-31 for release **1.4.0** (local `dist/1.3.1/` build is older and preserved). See [CHANGELOG.md](CHANGELOG.md) for current release/source changes and [LATENCY_REPORT.md](LATENCY_REPORT.md) for the research and evidence index.
 
 ## Current focus
 
 Improve voice recognition accuracy, responsiveness and reliability while leaving CPU and memory capacity for VRChat and other heavy tasks. Selected-language script guards now reject unselected-script recognition results, retry suspect multi-language Auto results once in selected languages within a 2 s budget, and announce unselected-language speech instead of translating it; translation output is likewise checked against the target script. The gaming resource budget shipped in 1.0.7 and is retained; live game-FPS/headset checks and a fresh process-priority comparison remain outstanding. Keep recognizing speech from the existing audio sources; identifying which person spoke is outside the current scope.
 
-Detailed sequential task tracking and next steps for AI development are maintained in [TODO.md](TODO.md).
+Detailed sequential task tracking and next steps for AI development are maintained in the private development notes. Public follow-up work is tracked in GitHub Issues below.
 
 ## Local translation: latency first
 
@@ -25,3 +25,15 @@ Remind the user of this deferred idea when planning the next project features. T
 ## Preview handling
 
 Temporary demo previews opened during development should close automatically after a short preview or be closed when verification finishes. Do not leave demo instances running after completing a task.
+
+
+## Follow-up backlog (GitHub Issues)
+
+Tracked publicly so they can be picked up later:
+
+- [#1 Validate live VRChat, SteamVR headset, game FPS, Windows 10 and fresh-PC install](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/1)
+- [#2 Add Qwen3-ASR 0.6B FP32 GPU hearing model after public hosting is available](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/2)
+- [#3 Re-evaluate rejected GPU hearing experiments and CUDA decoder limits](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/3)
+- [#4 Evaluate newer local translation candidates and Cantonese/Hungarian quality](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/4)
+
+For 1.4.0, local models include Rumble-2-Flash GPU (FP32) with on-demand CUDA runtime downloads, CUDA llama.cpp translation, per-role Auto/CPU/GPU/Both device selectors and tiered Low/Mid/High presets. Live VRChat, headset, game-FPS and Windows 10 checks are still outstanding (issue #1).
