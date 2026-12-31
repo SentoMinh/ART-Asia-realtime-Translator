@@ -4,7 +4,9 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
-> **Release status:** the latest published GitHub release is **v1.3.9**. The local `dist/1.3.1/` build is older and preserved.
+> **Release status:** the latest published GitHub release is **v1.4.0**. The local `dist/1.3.1/` build is older and preserved.
+
+**1.4.0** adds Rumble-2-Flash GPU (FP32) with on-demand CUDA runtime downloads, CUDA llama.cpp translation, per-role Auto/CPU/GPU/Both device selectors and tiered low/mid/high local presets.
 
 **1.3.9** adds four optional local hearing models to the Local Model dialog: Qwen3-ASR 0.6B/1.7B, Fun-ASR-MLT-Nano 2512 and Rumble-2-Flash, all covering the app's target languages through sherpa-onnx.
 
@@ -52,6 +54,14 @@ active application and shows a clear message when several are active.
 
 This is source behavior. Live application-audio capture quality, Windows 10 and packaged
 builds were not exercised for this change.
+
+## What's new in 1.4.0
+
+- **Rumble-2-Flash GPU (FP32):** a new optional local hearing model runs through the CUDA-enabled sherpa-onnx provider on NVIDIA GPUs and falls back to CPU when CUDA is unavailable. It is ~2.45 GB plus the one-time CUDA runtime; the existing INT8 hearing models stay CPU options.
+- **Compact EXE, CUDA on first use:** the EXE keeps only CPU runtimes. Downloading the first GPU model also downloads the pinned, hash-checked NVIDIA CUDA runtime files and the CUDA llama.cpp/sherpa backends needed on this PC; source installs reuse their installed CUDA packages.
+- **CUDA translation:** `llama-cpp-python` CUDA builds are used for local translation when an NVIDIA GPU is available and the device/VRAM budget allows it, with CPU fallback.
+- **Per-role device selectors:** Hearing and Translating have separate device pickers (Auto, CPU, GPU, plus Both/hybrid layers for llama.cpp translators). Auto keeps the 3 GiB VRChat reserve; old shared device preferences migrate automatically.
+- **Update notice:** What's new copy updated for 1.4.0 with Chinese and Vietnamese translations.
 
 ## What's new in 1.3.9
 
@@ -198,21 +208,23 @@ The app's speech and target languages are English, Chinese (Mandarin), Cantonese
 | Index-Translate 2B (Q4_K_M) | Translation | Optional low-latency translator from the December 2026 local replay; CPU/CUDA when the game reserve allows. |
 | Hy-MT3 1.8B (Q4_K_M) | Translation | Optional compact translator from the December 2026 local replay; CPU/CUDA when the game reserve allows. |
 | Hy-MT3 7B (Q4_K_M) | Translation | Optional higher-quality translator from the December 2026 local replay; needs more RAM and CPU time. |
+| Rumble-2-Flash GPU (FP32) | Hearing | Faster CUDA hearing on NVIDIA GPUs; includes a one-time CUDA runtime download and falls back to CPU. |
 
 Model downloads resume after interruptions, are checked before use, and can be deleted from **Settings → Models**. Hugging Face downloads fall back to HF-Mirror when the original connection fails. Local Qwen models are no longer offered; existing files remain available for cleanup in Settings → Models.
 
 **Local Model dialog:** Open **Settings → Models → Local Model → Set up…**. The dialog has two tabs:
 
 - **Manual:** every local hearing and translation model with its own download, use, and delete controls.
-- **Presets:** ready-made setups for **Low-end PC** (SenseVoice Small + NLLB-200), **Mid-range PC** (Whisper turbo + Hy-MT3 1.8B), and **High-end PC** (Whisper turbo + Hy-MT3 7B). Applying a preset selects its models, activates ready ones, and downloads missing ones in the background.
+- **Presets:** ready-made setups for **Low-end PC** (Qwen3-ASR 0.6B + NLLB-200), **Mid-range PC** (Qwen3-ASR 0.6B + Hy-MT3 1.8B; Whisper turbo is the GPU alternate), and **High-end PC** (Rumble-2-Flash GPU FP32 on NVIDIA or Qwen3-ASR 0.6B otherwise + Hy-MT3 7B). Applying a preset selects its models, activates ready ones, and downloads missing ones (including the one-time CUDA runtime on NVIDIA) in the background.
 
-The same dialog has **Local device**: **Auto (recommended)**, **GPU**, and **CPU**:
+**Local device** choices sit beside each model picker under **Settings → Models** (Hearing and Translating separately). Each model offers only the modes its runtime can execute:
 
-- **Auto** uses the GPU only when the model and the 3 GiB VRChat reserve fit in VRAM.
+- **Auto** (recommended when GPU use is measured beneficial for a CPU/GPU model) uses the GPU only when the model and the 3 GiB VRChat reserve fit in free VRAM; otherwise it stays on CPU.
 - **GPU** prefers the GPU even when the 3 GiB reserve is not free; it still falls back to CPU if CUDA cannot run the model.
 - **CPU** always uses the processor.
+- **Both** (llama.cpp translation models only) splits layers between GPU and CPU according to free VRAM.
 
-Changing the device releases resident local translation weights so the next local model load uses the selected device.
+Models whose evidence recommends CPU default to CPU; GPU-only models show only GPU and CPU-only models show only CPU. Existing saved `local.device` preferences migrate to both roles. Changing a role's device releases that role's resident weights so the next load uses the new mode.
 
 ### Services/API
 
@@ -266,11 +278,15 @@ git clone https://github.com/SentoMinh/ART-Asia-realtime-Translator.git
 cd ART-Asia-realtime-Translator
 
 uv venv .venv-app --python 3.12
+# CPU-only local translation:
 uv pip install --python .venv-app\Scripts\python.exe -r requirements.txt `
   --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+# NVIDIA CUDA local translation (source):
+# uv pip install --python .venv-app\Scripts\python.exe -r requirements.txt `
+#   --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
 ```
 
-`requirements.txt` contains the runtime, local-model, test and packaging dependencies. The Windows CPU wheel for `llama-cpp-python` needs the extra index shown above.
+`requirements.txt` contains the runtime, local-model, test and packaging dependencies. The Windows wheel for `llama-cpp-python` needs the extra index shown above. For GPU hearing with sherpa-onnx on source installs, replace the PyPI `sherpa-onnx` package with the CUDA 12/cuDNN 9 wheel and install the NVIDIA CUDA runtime wheels (`nvidia-cufft-cu12`, `nvidia-cuda-nvrtc-cu12`, `nvidia-nvjitlink-cu12`). The packaged EXE keeps CPU runtimes and downloads CUDA files on first use with a GPU model.
 
 ### Run
 
@@ -297,10 +313,10 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.3.9 `
+powershell -File tools\build.ps1 -DistPath dist\1.4.0 `
   -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.9 `
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.4.0 `
   -MixerBuild <validated-mixer-dir>
 ```
 
@@ -311,7 +327,7 @@ Check the packaged program with isolated settings:
 ```powershell
 $env:APPDATA = "$PWD\selfcheck\appdata"
 $env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
-.\dist\1.3.9\VRChat-Translator.exe --selfcheck
+.\dist\1.4.0\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 

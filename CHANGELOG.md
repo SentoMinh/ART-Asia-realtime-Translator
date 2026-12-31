@@ -1,5 +1,45 @@
 # Change log
 
+## 1.4.0 - 31 December 2026 - Rumble-2-Flash GPU (FP32), on-demand CUDA runtime and CUDA translation
+
+Source version is **1.4.0**. Full test suite: **1,288 tests passed in 66.32 s** on 31 December 2026. The packaged one-file EXE and folder build passed `--selfcheck` under isolated AppData; live VRChat/GPU/headset checks remain unverified.
+
+- **New optional GPU hearing model:** **Rumble-2-Flash GPU (FP32)** is listed in the Local
+  Model dialog as a pinned, SHA-256-verified Hugging Face download (~2.45 GB) from
+  `csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04`. It uses the CUDA-enabled sherpa-onnx
+  provider when available and falls back to CPU otherwise; the existing INT8 Rumble and
+  default saved selections are unchanged. On the RTX 5070 12 GB test PC (7 clips, 1 thread,
+  explicit language/Auto prompt) GPU medians were vi/ja/ar 0.84/0.43/0.62 s vs INT8 CPU
+  1.22/0.81/1.03 s, Cantonese 1.71 vs 3.34 s and noisy Chinese 1.09 vs 3.46 s; VRAM use is
+  ~3.5 GB and the decoder loop still uses about one CPU core per utterance.
+- **Compact EXE with on-demand CUDA runtime:** the packaged base program now bundles only CPU
+  runtimes (including the 8 MB CPU `llama-cpp-python` DLLs) and excludes the CUDA-only
+  `ggml-cuda.dll` and `onnxruntime_providers_cuda.dll`. On an NVIDIA PC, downloading the first
+  GPU model also fetches the pinned, SHA-256-checked CUDA runtime files it needs (NVIDIA
+  cuBLAS/cuDNN/cuFFT/cuda-runtime wheels, the sherpa-onnx CUDA provider wheel and/or the
+  `llama-cpp-python` cu124 wheel); files already installed from source packages are reused.
+  `tools/build.ps1` swaps in the verified CPU llama.cpp wheel while building and restores the
+  CUDA wheel afterwards.
+- **CUDA llama.cpp translation:** `llama-cpp-python 0.3.36-cu124` works with the app's DLL
+  loading and VRAM/device budget; packaged builds load the downloaded CUDA DLLs through
+  `LLAMA_CPP_LIB_PATH`. On this PC Hy-MT2 1.8B translated short test sentences in 0.08-0.09 s
+  with 0.05-0.09 s CPU time on CUDA (after ~1.3-1.8 s load) vs ~1.55 s wall/CPU on CPU; the
+  first-ever CUDA run took ~44 s while the driver JIT-compiled kernels for the RTX 5070.
+  `requirements.txt` notes the cu124 wheel index and now includes `nvidia-cuda-runtime-cu12`.
+- **Per-role device selectors (Auto/CPU/GPU/Both):** Settings → Models now has separate device pickers for Hearing and Translating; old shared `local.device` preferences migrate to both roles. CPU/GPU models offer Auto (recommended for GPU-preferred models, keeping the 3 GiB VRChat reserve and falling back to CPU when unsafe), CPU and GPU; llama.cpp translators also offer Both (split layers between GPU/CPU based on free VRAM); GPU-only and CPU-only models show only their executable mode. `VRCT_LOCAL_DEVICE` still overrides both roles (including `both`/`hybrid`). Local dialogs, queue/runtime budget checks and CUDA readiness use role- and model-aware choices.
+- **Tiered presets:** Low-end PC now uses Qwen3-ASR 0.6B + NLLB-200 (all nine languages; Rumble INT8 noted as a faster alternative); Mid-range PC uses Qwen3-ASR 0.6B + Hy-MT3 1.8B (Whisper turbo noted as GPU alternate); High-end PC uses Rumble-2-Flash GPU FP32 on NVIDIA or Qwen3-ASR 0.6B otherwise + Hy-MT3 7B, with download/VRAM cautions. First-run model pickers also list Qwen3-ASR 0.6B, Rumble, Rumble GPU FP32 and Hy-MT3 7B. Preset descriptions translated in `_ZH`/`_VI`. Saved defaults are unchanged.
+- **CUDA readiness/UI:** `_sherpa_cuda_ready()` verifies the provider and NVIDIA DLLs instead
+  of relying on the CPU-only Python `onnxruntime` package; `_llama_cuda_ready()` verifies the
+  llama.cpp backend; GPU runtime downloads are included in model payload/progress, model-queue
+  readiness and the Settings model card; the Rumble GPU card is labelled GPU / CPU and new
+  strings are translated in `_ZH`/`_VI`.
+- **Experiments not shipped:** Qwen3-ASR 0.6B FP32 was exported from the official checkpoint
+  and ran on CUDA (~4.3 GB VRAM, vi/ja/ar 0.87/0.81/1.27 s vs INT8 CPU 1.52/1.55/1.96 s,
+  Cantonese 3.52 vs 6.27 s) but is not in the catalog yet pending a public Hugging Face model
+  repo upload; Fun-ASR-MLT-Nano FP32 was exported and benchmarked (~3 GB VRAM, no speed gain
+  over INT8 CPU, worse Cantonese/noise2) and rejected; Qwen3-ASR 1.7B FP16 and all INT8 CUDA
+  attempts remained CPU/transfer-bound and stay CPU.
+
 ## 1.3.9 - 30 December 2026 - Qwen3-ASR, Fun-ASR-MLT-Nano and Rumble-2-Flash local hearing
 
 Source and release version is **1.3.9** (published 30 December 2026). Full test suite:

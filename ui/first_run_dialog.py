@@ -203,7 +203,8 @@ class FirstRunDialog(QDialog):
         self.hear_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.hear_combo.setMinimumContentsLength(12)
         self.hear_combo.setMinimumWidth(140)
-        for m in ("whisper-turbo-vulkan", "large-v3-turbo", "sensevoice", "phowhisper-small"):
+        for m in ("whisper-turbo-vulkan", "large-v3-turbo", "qwen3-asr-0.6b",
+                  "rumble-2-flash", "rumble-2-flash-fp32", "sensevoice", "phowhisper-small"):
             if m in local_model.MODELS:
                 name, _, _, _ = local_model.MODELS[m]
                 sz = local_model.gb(local_model.size(m))
@@ -223,7 +224,7 @@ class FirstRunDialog(QDialog):
         self.trans_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.trans_combo.setMinimumContentsLength(12)
         self.trans_combo.setMinimumWidth(140)
-        for m in ("nllb-200-ct2", "index-translate-2b", "hy-mt3-1.8b", "hy-mt2-1.8b"):
+        for m in ("nllb-200-ct2", "index-translate-2b", "hy-mt3-1.8b", "hy-mt3-7b", "hy-mt2-1.8b"):
             if m in local_model.MODELS:
                 name, _, _, _ = local_model.MODELS[m]
                 sz = local_model.gb(local_model.size(m))

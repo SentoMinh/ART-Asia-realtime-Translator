@@ -446,7 +446,7 @@ class LocalWhisper:
             return "cpu"
         try:
             import ctranslate2
-            device, reason = gpu_budget.select_device(ctranslate2, self._model_id)
+            device, reason = gpu_budget.select_device(ctranslate2, self._model_id, role="hearing")
         except Exception as error:
             device, reason = "cpu", f"CUDA could not be checked: {error}"
         if device != "cuda":

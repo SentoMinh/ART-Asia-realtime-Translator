@@ -239,8 +239,10 @@ class SettingsWindow(QDialog):
         self._hearing_desc = QLabel()
         self._translating_desc = QLabel()
         self.model_pickers = {}
+        self.device_pickers = {}
         self.connect_buttons = {}
         self._model_choices = {}
+        self._device_choices = {}
         hearing_control = self._model_control("hearing", self.hearing)
         translating_control = self._model_control("translating", self.translating)
         self._service_status: dict[str, QLabel] = {}
@@ -348,12 +350,25 @@ class SettingsWindow(QDialog):
         dropdown.triggered.connect(picker.showPopup)
         picker.currentIndexChanged.connect(lambda: self._choose_model(role))
         picker.lineEdit().editingFinished.connect(lambda: self._choose_model(role))
-        layout.addWidget(picker)
+        device = QComboBox()
+        device.setAccessibleName(f"{tr('Local device')} — {tr('Hearing' if role == 'hearing' else 'Translating')}")
+        device.setToolTip(tr("Device for this local job. GPU or CPU forces that device when available; Both splits layers between GPU and CPU."))
+        device.currentIndexChanged.connect(lambda: self._choose_device(role))
+        picker_row = QHBoxLayout()
+        picker_row.setContentsMargins(0, 0, 0, 0)
+        picker_row.setSpacing(8)
+        picker_row.addWidget(picker)
+        picker_row.addWidget(device)
+        picker_row.addStretch(1)
+        layout.addLayout(picker_row)
         self.model_pickers[role] = picker
+        self.device_pickers[role] = device
         self.connect_buttons[role] = connect
         return box
 
     def _sync_model_controls(self) -> None:
+        from engine import gpu_budget
+        labels = {"auto": "Auto", "cpu": "CPU", "gpu": "GPU", "both": "Both"}
         for role, picker in self.model_pickers.items():
             service = getattr(self.settings, role)
             field = "hear_model" if role == "hearing" else "translate_model"
@@ -375,6 +390,33 @@ class SettingsWindow(QDialog):
                 picker.setCurrentIndex(picker.findData(selected))
                 picker.setEditText(selected)
                 picker.blockSignals(False)
+            device = self.device_pickers[role]
+            if service == "local":
+                choices = local_model.device_choices(selected)
+                recommended = local_model.default_device_mode(selected)
+                current = gpu_budget.role_preference(role, selected)
+                device_signature = (selected, choices, recommended, current)
+                if self._device_choices.get(role) != device_signature:
+                    self._device_choices[role] = device_signature
+                    device.blockSignals(True)
+                    device.clear()
+                    for mode in choices:
+                        text = tr(labels.get(mode, mode))
+                        if mode == recommended:
+                            text += tr(" (recommended)")
+                        device.addItem(text, mode)
+                    device.setCurrentIndex(max(device.findData(current), 0))
+                    device.blockSignals(False)
+                    fit_combo(device)
+                device.setVisible(True)
+                device.setEnabled(len(choices) > 1)
+            else:
+                if self._device_choices.get(role) != ("",):
+                    self._device_choices[role] = ("",)
+                    device.blockSignals(True)
+                    device.clear()
+                    device.blockSignals(False)
+                device.setVisible(False)
             button = self.connect_buttons[role]
             health = self._service_health.status(service) if self._service_health and service != "local" else None
             status = health[0] if health else ""
@@ -384,6 +426,38 @@ class SettingsWindow(QDialog):
             button.setEnabled(status != "Checking connection…")
             button.setToolTip(tr(health[1] or health[0]) if health else tr("Connect"))
             button.setStyleSheet(f"color: {theme.OK};" if status == "Online" else "")
+
+    def _choose_device(self, role: str) -> None:
+        combo = self.device_pickers[role]
+        mode = combo.currentData()
+        if mode not in ("auto", "cpu", "gpu", "both"):
+            return
+        field = "hear_device" if role == "hearing" else "translate_device"
+        try:
+            services.save("local", **{field: mode})
+        except OSError as error:
+            QMessageBox.warning(self, tr("Could not save"), str(error))
+            self._device_choices.pop(role, None)
+            self._sync_model_controls()
+            return
+        self._apply_device_change(role)
+        self._update_model_labels()
+        self.changed.emit()
+
+    def _apply_device_change(self, role: str) -> None:
+        """Release the role's resident weights so the next load uses the new mode."""
+        backend = self._backend
+        if role == "translating":
+            from engine import local_inference
+            reload_device = getattr(backend, "reload_local_device", None) if backend is not None else None
+            if callable(reload_device):
+                reload_device()          # runs on the worker when translations are live
+            else:
+                local_inference.reload_local_device()
+        else:
+            speech = getattr(backend, "speech_engine", None)
+            if speech is not None and hasattr(speech, "release_local_hearing"):
+                speech.release_local_hearing(reload=True)
 
     def _connect_domain(self, role: str) -> None:
         service = getattr(self.settings, role)
@@ -636,7 +710,6 @@ class SettingsWindow(QDialog):
         dialog = LocalModelDialog(self, role=role, backend=self._backend)
         dialog.selected.connect(self._activate_local)
         dialog.preset_selected.connect(self._apply_local_preset)
-        dialog.device_changed.connect(lambda: (self._update_model_labels(), self.changed.emit()))
         dialog.removed.connect(lambda _: (self.show_local_status(), self.sync()))
         dialog.close_button.hide()
         self._open_panel(dialog)
@@ -1037,7 +1110,6 @@ class LocalModelDialog(QDialog):
     """Every local model has its own download, progress and activation controls."""
     selected = Signal(str)
     preset_selected = Signal(str, str)
-    device_changed = Signal()
     removed = Signal(str)
 
     def __init__(self, parent=None, download: local_download.LocalDownload | None = None, role="hearing",
@@ -1061,7 +1133,6 @@ class LocalModelDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(10)
-        layout.addWidget(self._device_card())
         self.tabs = QTabWidget()
         self.manual_tab = QWidget()
         manual_layout = QVBoxLayout(self.manual_tab)
@@ -1089,10 +1160,8 @@ class LocalModelDialog(QDialog):
             row = QHBoxLayout(panel)
             details = QVBoxLayout()
             details.setSpacing(4)
-            device = ("GPU" if model in ("large-v3-turbo", "whisper-turbo-vulkan") else
-                      "GPU / CPU" if model in ("nllb-200-ct2", "hy-mt2-1.8b",
-                                               "phowhisper-small",
-                                               "index-translate-2b", "hy-mt3-1.8b", "hy-mt3-7b") else "CPU")
+            mode_names = {"cpu": tr("CPU"), "gpu": tr("GPU"), "both": tr("Both")}
+            device = " / ".join(mode_names[mode] for mode in local_model.supported_device_modes(model))
             heading = QLabel(f"{tr('Hearing' if category == 'hearing' else 'Translating')} - {tr(title)} - {device}")
             heading.setWordWrap(True)
             details.addWidget(heading)
@@ -1202,33 +1271,6 @@ class LocalModelDialog(QDialog):
         initial = self.rows[local_model.selected(role)]
         (initial["use"] if initial["use"].isEnabled() else initial["action"]).setFocus()
 
-    def _device_card(self) -> QFrame:
-        card = QFrame()
-        card.setObjectName("card")
-        row = QHBoxLayout(card)
-        row.setContentsMargins(18, 10, 18, 10)
-        row.setSpacing(16)
-        text = QVBoxLayout()
-        text.setSpacing(1)
-        title = QLabel(tr("Local device"))
-        title.setObjectName("title")
-        title.setWordWrap(True)
-        text.addWidget(title)
-        note = QLabel(tr("Choose where local hearing and translation run. Auto uses the GPU when "
-                         "it is safe for VRChat; GPU prefers the GPU; CPU always uses the processor."))
-        note.setObjectName("dim")
-        note.setWordWrap(True)
-        text.addWidget(note)
-        row.addLayout(text, 1)
-        self.local_device = QComboBox()
-        self.local_device.addItem(tr("Auto (recommended)"), "")
-        self.local_device.addItem(tr("GPU"), "gpu")
-        self.local_device.addItem(tr("CPU"), "cpu")
-        select_data(self.local_device, services.setting("local", "device"))
-        self.local_device.currentIndexChanged.connect(self._local_device_changed)
-        row.addWidget(self.local_device, 0, Qt.AlignVCenter)
-        return card
-
     def _preset_card(self, key: str, preset: dict) -> QFrame:
         card = QFrame()
         card.setObjectName("card")
@@ -1274,39 +1316,12 @@ class LocalModelDialog(QDialog):
         self.preset_selected.emit(preset["hearing"], preset["translating"])
         self.accept()
 
-    def _local_device_changed(self) -> None:
-        value = self.local_device.currentData() or ""
-        try:
-            services.save("local", device=value)
-        except OSError as error:
-            QMessageBox.warning(self, tr("Could not save"), str(error))
-            self.local_device.blockSignals(True)
-            select_data(self.local_device, services.setting("local", "device"))
-            self.local_device.blockSignals(False)
-            return
-        from engine import local_inference
-        backend = self._backend
-        if backend is None:
-            node = self.parent()
-            while node is not None and backend is None:
-                backend = getattr(node, "backend", None)
-                node = getattr(node, "parent", lambda: None)()
-        reload_device = getattr(backend, "reload_local_device", None) if backend is not None else None
-        if callable(reload_device):
-            reload_device()          # runs on the worker when translations are live
-        else:
-            local_inference.reload_local_device()
-        speech = getattr(backend, "speech_engine", None)
-        if speech is not None and hasattr(speech, "release_local_hearing"):
-            speech.release_local_hearing(reload=True)
-        self.device_changed.emit()
-
     def download_all_models(self) -> None:
         if hasattr(self._download, "start_all"):
             self._download.start_all()
         else:
             for model in local_model.MODELS:
-                if not local_model.ready(model=model):
+                if not local_model.ready(model=model) or local_model.runtime_missing(model):
                     self._download.start(model)
         self.show_state()
 
@@ -1349,7 +1364,7 @@ class LocalModelDialog(QDialog):
                 continue
             missing = local_model.missing(model)
             can_download = local_model.installed(model) and local_model.wanted(model)
-            needs_download = not local_model.ready(model=model)
+            needs_download = not local_model.ready(model=model) or bool(local_model.runtime_missing(model))
             can_queue = hasattr(self._download, "queue")
             other_card = self._other_card(model)          # "" unless this build is for another GPU
             if other_card:

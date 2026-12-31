@@ -105,7 +105,8 @@ class ModelQueue:
 
     def _is_ready(self, model: str) -> bool:
         try:
-            return local_model.ready(self.root, model=model)
+            return (local_model.ready(self.root, model=model)
+                    and not local_model.runtime_missing(model))
         except (KeyError, OSError):
             return False
 

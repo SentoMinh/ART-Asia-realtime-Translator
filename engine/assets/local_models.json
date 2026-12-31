@@ -340,5 +340,79 @@
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
       "place": "rumble-2-flash/LICENSE"
     }
+  ],
+  "rumble-2-flash-fp32": [
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/conv_frontend.onnx",
+      "size": 44147300,
+      "sha256": "4d705c520fc7cd77faed8443ca62adb342378b64582d342a89d60a8b9567b0cd",
+      "place": "rumble-2-flash-fp32/conv_frontend.onnx"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/decoder.onnx",
+      "size": 1697484895,
+      "sha256": "894acbaabdb686a4908a0ac6210146ea8ee358946085ea42ffccc6d195925185",
+      "place": "rumble-2-flash-fp32/decoder.onnx"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/encoder.onnx",
+      "size": 701623669,
+      "sha256": "2b13f9deda3c3b2198003b994f02575a704b2eb58e90f51eda651388d2322f10",
+      "place": "rumble-2-flash-fp32/encoder.onnx"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/tokenizer/added_tokens.json",
+      "size": 1639,
+      "sha256": "ca825ba68681938616256c9a740b1bf1a5c226b64f0c65fb1abec023eeb6145e",
+      "place": "rumble-2-flash-fp32/tokenizer/added_tokens.json"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/tokenizer/config.json",
+      "size": 2710,
+      "sha256": "d26bf65930f3a74b44a781ddb007cd206cacb080b618f9ec96ce05392cb7f166",
+      "place": "rumble-2-flash-fp32/tokenizer/config.json"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/tokenizer/generation_config.json",
+      "size": 162,
+      "sha256": "14c323ea60f6cb2638bb5a9265aee48a12856df12bdd18a18e86c4642f05e117",
+      "place": "rumble-2-flash-fp32/tokenizer/generation_config.json"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/tokenizer/merges.txt",
+      "size": 1075910,
+      "sha256": "ca57770275b525f8766ed68bf4b2d1d66b85adc41b06d8b5686cc3ca2b808aa9",
+      "place": "rumble-2-flash-fp32/tokenizer/merges.txt"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/tokenizer/special_tokens_map.json",
+      "size": 4264,
+      "sha256": "ced5ccb5336053ae8516dfb0dbab8498dfff73150d67d5a29f403471bba8d988",
+      "place": "rumble-2-flash-fp32/tokenizer/special_tokens_map.json"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/tokenizer/tokenizer.json",
+      "size": 7422837,
+      "sha256": "60d63d6d615abcf61470a29a74b8c7434a96f87f2e97bca710cb767e076c0040",
+      "place": "rumble-2-flash-fp32/tokenizer/tokenizer.json"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/tokenizer/tokenizer_config.json",
+      "size": 13640,
+      "sha256": "aff598d797fad6076b5cae243cdec760d3502f20aa5754f3c7f55ae4877fc5cb",
+      "place": "rumble-2-flash-fp32/tokenizer/tokenizer_config.json"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/tokenizer/vocab.json",
+      "size": 1961918,
+      "sha256": "c5e356c0638515539c196bca5da724fcf35a91fceaf1a2204c2a7193adc21059",
+      "place": "rumble-2-flash-fp32/tokenizer/vocab.json"
+    },
+    {
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-rumble-2-flash-2026-12-04/resolve/79c1e3daf6a600bd56a96377752d4c088be7b371/LICENSE",
+      "size": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "place": "rumble-2-flash-fp32/LICENSE"
+    }
   ]
 }

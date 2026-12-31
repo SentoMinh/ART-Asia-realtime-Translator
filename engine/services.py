@@ -60,7 +60,8 @@ SERVICES = {s.id: s for s in (
     Service("custom", "Custom domain", "", "", "whisper", ""),
 )}
 HEARING = TRANSLATING = ("local", "custom")
-FIELDS = ("url", "key", "hear_model", "translate_model", "name", "legacy_provider", "device")
+FIELDS = ("url", "key", "hear_model", "translate_model", "name", "legacy_provider", "device",
+          "hear_device", "translate_device")
 
 
 def is_custom(service: str) -> bool:
@@ -117,6 +118,16 @@ def setting(service: str, field: str) -> str:
     if value:
         return value
     if service == "local":
+        if field in ("hear_device", "translate_device"):
+            legacy_raw = entry.get("device") if isinstance(entry, dict) else None
+            if isinstance(legacy_raw, str):
+                legacy = legacy_raw.strip().lower()
+                if legacy == "hybrid":
+                    legacy = "both"
+                if legacy in ("", "auto"):
+                    return "auto"
+                if legacy in ("cpu", "gpu", "both"):
+                    return legacy
         return {"hear_model": "large-v3-turbo", "translate_model": "nllb-200-ct2"}.get(field, "")
     known = SERVICES.get(service)
     return getattr(known, field, "") if known and field != "key" else ""

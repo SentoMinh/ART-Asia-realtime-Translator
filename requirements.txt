@@ -1,6 +1,10 @@
 # ART - Asia realtime Translator
 # Python 3.12 dependencies for Windows x64. Install into .venv-app:
-#   uv pip install -r requirements.txt --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+#   CPU build:  uv pip install -r requirements.txt --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+#   CUDA build: uv pip install -r requirements.txt --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
+#               (CUDA 12 llama.cpp; then install the CUDA sherpa-onnx wheel and its NVIDIA libraries:
+#                nvidia-cufft-cu12 nvidia-cuda-nvrtc-cu12 nvidia-nvjitlink-cu12; install the
+#                CUDA 12/cuDNN 9 sherpa-onnx Python 3.12 wheel from the sherpa-onnx wheels repo)
 #
 # System requirements that pip cannot install:
 # - Windows 10 1809+ / Windows 11 on Intel/AMD x64
@@ -38,9 +42,12 @@ tokenizers>=0.21         # NLLB tokenizer, without a PyTorch runtime
 
 # Hy-MT2. The Windows CPU wheel is not on PyPI; install with:
 #   uv pip install "llama-cpp-python==0.3.36" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+# For NVIDIA CUDA translation use the cu124 index instead:
+#   uv pip install "llama-cpp-python==0.3.36" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
 llama-cpp-python==0.3.36
 nvidia-cublas-cu12
 nvidia-cudnn-cu12
+nvidia-cuda-runtime-cu12    # CUDA translation (llama.cpp) and CUDA sherpa-onnx on source installs
 
 # Development and packaging tools.
 pytest>=8

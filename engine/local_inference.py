@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from collections import Counter
 import logging
+import os
+from pathlib import Path
 import re
+import struct
 import threading
 import time
 
@@ -30,7 +33,8 @@ class LocalHearing:
                 self._engine = VulkanWhisper()
             elif selected == "sensevoice":
                 self._engine = LocalSenseVoice()
-            elif selected in ("qwen3-asr-0.6b", "qwen3-asr-1.7b", "rumble-2-flash"):
+            elif selected in ("qwen3-asr-0.6b", "qwen3-asr-1.7b", "rumble-2-flash",
+                              "rumble-2-flash-fp32"):
                 self._engine = LocalQwen3ASR(selected)
             elif selected == "fun-asr-mlt-nano":
                 self._engine = LocalFunASRNano()
@@ -71,17 +75,13 @@ class LocalSenseVoice:
         otherwise the CPU, which is what SenseVoice has always used."""
         if self._force_cpu:
             return "cpu"
-        mode = gpu_budget.device_mode()
-        if mode == "cpu":
+        mode = gpu_budget.device_mode("hearing", "sensevoice")
+        if mode not in ("gpu", "auto"):
             return "cpu"
-        try:
-            import onnxruntime
-            if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
-                return "cpu"
-        except Exception:
+        if not _sherpa_cuda_ready():
             return "cpu"
         free = gpu_budget.free_vram_mib()
-        needed = gpu_budget.MODEL_MIB.get("sensevoice", 0) + gpu_budget.reserve_mib()
+        needed = gpu_budget.MODEL_MIB.get("sensevoice", 0) + gpu_budget.reserve_mib("hearing", "sensevoice")
         return "cuda" if free is not None and free >= needed else "cpu"
 
     def load(self):
@@ -147,6 +147,168 @@ class LocalSenseVoice:
         return tidy(text.strip(), code)
 
 
+_SHERPA_DLL_HANDLES: dict[str, object] = {}
+_SHERPA_DLL_LOCK = threading.Lock()
+_SHERPA_CUDA_LIBS = ("cublas64_12.dll", "cublasLt64_12.dll", "cudart64_12.dll",
+                     "cudnn64_9.dll", "cufft64_11.dll")
+
+
+def _sherpa_cuda_ready() -> bool:
+    """Whether this copy has sherpa-onnx's CUDA provider and the NVIDIA DLLs it needs.
+    A CPU-only sherpa-onnx wheel silently falls back to CPU when asked for CUDA, so check
+    the provider DLL and required libraries before choosing it."""
+    try:
+        import sherpa_onnx
+        lib = Path(sherpa_onnx.__file__).resolve().parent / "lib"
+    except (ImportError, AttributeError, TypeError, OSError):
+        return False
+    provider = lib / "onnxruntime_providers_cuda.dll"
+    if not provider.is_file():
+        # Packaged builds stay small and download the CUDA provider on first GPU use.
+        for folder in [local_model.folder() / "gpu"] + [Path(f) for f in local_model.gpu_folders()]:
+            source = folder / provider.name
+            if source.is_file():
+                try:
+                    os.link(source, provider)
+                except OSError:
+                    try:
+                        import shutil
+                        shutil.copy2(source, provider)
+                    except OSError:
+                        return False
+                break
+    if not provider.is_file():
+        return False
+    try:
+        stt._add_gpu_libraries()
+    except Exception:
+        return False
+    gpu_folders = [lib] + [Path(folder) for folder in local_model.gpu_folders()]
+    runtime = local_model.folder() / "gpu"
+    if runtime.is_dir() and runtime not in gpu_folders:
+        gpu_folders.append(runtime)
+    folders = gpu_folders + [Path(folder) for folder in os.environ.get("PATH", "").split(os.pathsep) if folder]
+    if not all(any((folder / name).is_file() for folder in folders) for name in _SHERPA_CUDA_LIBS):
+        return False
+    if hasattr(os, "add_dll_directory"):
+        with _SHERPA_DLL_LOCK:
+            for folder in gpu_folders:
+                key = str(folder)
+                if key not in _SHERPA_DLL_HANDLES:
+                    try:
+                        _SHERPA_DLL_HANDLES[key] = os.add_dll_directory(key)
+                    except OSError:
+                        pass
+    return True
+
+
+_LLAMA_CUDA_LIBS = ("ggml-base.dll", "ggml-cpu.dll", "ggml-cuda.dll",
+                    "ggml.dll", "llama.dll", "mtmd.dll")
+
+
+def _llama_runtime_dir() -> Path | None:
+    runtime = local_model.folder() / "gpu" / "llama_cuda"
+    if all((runtime / name).is_file() for name in _LLAMA_CUDA_LIBS):
+        return runtime
+    return None
+
+
+def _prepare_llama_runtime() -> None:
+    """Point llama.cpp at downloaded CUDA DLLs when the packaged build has them."""
+    runtime = _llama_runtime_dir()
+    if runtime is not None:
+        os.environ["LLAMA_CPP_LIB_PATH"] = str(runtime)
+
+
+def _llama_cuda_ready() -> bool:
+    """Whether llama.cpp can load its CUDA backend (installed or downloaded on demand)."""
+    try:
+        stt._add_gpu_libraries()
+    except Exception:
+        pass
+    _prepare_llama_runtime()
+    runtime = _llama_runtime_dir()
+    try:
+        import llama_cpp
+        from llama_cpp import llama_cpp as backend
+    except Exception:
+        return False
+    supports = getattr(backend, "llama_supports_gpu_offload", None)
+    if not callable(supports) or not supports():
+        return False
+    if runtime is not None:
+        return True
+    location = getattr(llama_cpp, "__file__", None)
+    if not location:
+        return True
+    lib = Path(location).resolve().parent / "lib"
+    return (lib / "ggml-cuda.dll").is_file()
+
+
+_GGUF_SCALARS = {0: ("B", 1), 1: ("b", 1), 2: ("H", 2), 3: ("h", 2), 4: ("I", 4),
+                 5: ("i", 4), 6: ("f", 4), 7: ("?", 1), 10: ("Q", 8), 11: ("q", 8),
+                 12: ("d", 8)}
+
+
+def _gguf_block_count(path: Path) -> int:
+    """Read a GGUF header's <arch>.block_count for partial-layer offload, or 0 if unknown."""
+    def read_exact(stream, size):
+        data = stream.read(size)
+        if len(data) != size:
+            raise ValueError("truncated GGUF header")
+        return data
+
+    def skip_value(stream, kind):
+        if kind in _GGUF_SCALARS:
+            fmt, size = _GGUF_SCALARS[kind]
+            return struct.unpack("<" + fmt, read_exact(stream, size))[0]
+        if kind == 8:                      # string
+            length, = struct.unpack("<Q", read_exact(stream, 8))
+            if length > 1 << 20:
+                raise ValueError("oversized GGUF string")
+            read_exact(stream, length)
+            return None
+        if kind == 9:                      # array
+            element, = struct.unpack("<I", read_exact(stream, 4))
+            count, = struct.unpack("<Q", read_exact(stream, 8))
+            if element in _GGUF_SCALARS:
+                if count > 1 << 31:
+                    raise ValueError("oversized GGUF array")
+                stream.seek(_GGUF_SCALARS[element][1] * count, os.SEEK_CUR)
+            elif element == 8 and count <= 1 << 20:
+                for _ in range(count):
+                    length, = struct.unpack("<Q", read_exact(stream, 8))
+                    if length > 1 << 20:
+                        raise ValueError("oversized GGUF string")
+                    read_exact(stream, length)
+            else:
+                raise ValueError("unsupported GGUF array")
+            return None
+        raise ValueError("unsupported GGUF value type")
+
+    try:
+        with open(path, "rb") as stream:
+            if read_exact(stream, 4) != b"GGUF":
+                return 0
+            version, = struct.unpack("<I", read_exact(stream, 4))
+            if version not in (2, 3):
+                return 0
+            read_exact(stream, 8)          # tensor count
+            kv_count, = struct.unpack("<Q", read_exact(stream, 8))
+            for _ in range(kv_count):
+                length, = struct.unpack("<Q", read_exact(stream, 8))
+                if length > 1 << 20:
+                    return 0
+                key = read_exact(stream, length).decode("utf-8", "replace")
+                kind, = struct.unpack("<I", read_exact(stream, 4))
+                value = skip_value(stream, kind)
+                if key.endswith(".block_count") and isinstance(value, int) and value > 0:
+                    return value
+    except (OSError, ValueError, struct.error):
+        return 0
+    return 0
+
+
 _LANGUAGE_PREFIX = re.compile(
     r"^\s*language\s+([A-Za-z]+)(?:\s*<asr_text>|\s*[,，.。:：]|\s*$)", re.IGNORECASE)
 
@@ -183,16 +345,13 @@ class _LocalSherpaModel:
     def _provider(self) -> str:
         if self._force_cpu:
             return "cpu"
-        if gpu_budget.device_mode() == "cpu":
+        mode = gpu_budget.device_mode("hearing", self.model_id)
+        if mode not in ("gpu", "auto"):
             return "cpu"
-        try:
-            import onnxruntime
-            if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
-                return "cpu"
-        except Exception:
+        if not _sherpa_cuda_ready():
             return "cpu"
         free = gpu_budget.free_vram_mib()
-        needed = gpu_budget.MODEL_MIB.get(self.model_id, 0) + gpu_budget.reserve_mib()
+        needed = gpu_budget.MODEL_MIB.get(self.model_id, 0) + gpu_budget.reserve_mib("hearing", self.model_id)
         return "cuda" if free is not None and free >= needed else "cpu"
 
     def _build(self, provider: str):
@@ -280,7 +439,9 @@ class LocalQwen3ASR(_LocalSherpaModel):
         "qwen3-asr-0.6b": (512, 256),
         "qwen3-asr-1.7b": (1024, 256),
         "rumble-2-flash": (512, 512),
+        "rumble-2-flash-fp32": (512, 512),
     }
+    _FP32_MODELS = {"rumble-2-flash-fp32"}
 
     def __init__(self, model_id: str = "qwen3-asr-0.6b"):
         super().__init__()
@@ -291,10 +452,11 @@ class LocalQwen3ASR(_LocalSherpaModel):
         import sherpa_onnx
         root = local_model.model_folder(self.model_id)
         max_total_len, max_new_tokens = self._SPECS[self.model_id]
+        suffix = ".onnx" if self.model_id in self._FP32_MODELS else ".int8.onnx"
         return sherpa_onnx.OfflineRecognizer.from_qwen3_asr(
             conv_frontend=str(root / "conv_frontend.onnx"),
-            encoder=str(root / "encoder.int8.onnx"),
-            decoder=str(root / "decoder.int8.onnx"),
+            encoder=str(root / f"encoder{suffix}"),
+            decoder=str(root / f"decoder{suffix}"),
             tokenizer=str(root / "tokenizer"),
             num_threads=runtime.cpu_threads(),
             provider=provider,
@@ -467,7 +629,7 @@ class LocalTranslator:
             return
         self._gpu_checked_at = now
         free = gpu_budget.free_vram_mib()
-        reserve = gpu_budget.reserve_mib()
+        reserve = gpu_budget.reserve_mib("translating", self.model_id)
         if free is None or free < reserve:
             self._disable_gpu("free GPU memory is unavailable" if free is None else
                               f"only {free} MiB free; preserving game memory")
@@ -487,7 +649,7 @@ class LocalTranslator:
             root = local_model.model_folder(self.model_id)
             tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))
             device, reason = (("cpu", self._gpu_disabled_reason) if self._gpu_disabled_reason else
-                              gpu_budget.select_device(ctranslate2, self.model_id))
+                              gpu_budget.select_device(ctranslate2, self.model_id, role="translating"))
             create = getattr(ctranslate2, kind)
             options = dict(inter_threads=1, intra_threads=runtime.cpu_threads())
             if device == "cuda":
@@ -642,33 +804,56 @@ class LocalHyMTTranslator(LocalTranslator):
     translate_many = None       # a chat model answers one target at a time
     check_generated_output = False
 
-    def _gpu_layers(self) -> int:
-        """Every layer on the GPU when this llama.cpp build has CUDA and the selected mode
-        allows it; otherwise 0 for the CPU path."""
-        mode = gpu_budget.device_mode()
-        if mode == "cpu":
-            return 0
-        try:
-            from llama_cpp import llama_cpp as backend
-            supports = getattr(backend, "llama_supports_gpu_offload", None)
-            if not callable(supports) or not supports():
-                return 0
-        except Exception:
+    def _hybrid_layers(self, total_layers: int) -> int:
+        """Partial GPU offload for Both: half the layers when VRAM allows, fewer if tight."""
+        if total_layers < 2:
             return 0
         free = gpu_budget.free_vram_mib()
-        needed = gpu_budget.MODEL_MIB.get(self.model_id, 0) + gpu_budget.reserve_mib()
+        if free is None:
+            return 0
+        available = free - gpu_budget.reserve_mib("translating", self.model_id)
+        needed = gpu_budget.MODEL_MIB.get(self.model_id, 0)
+        if available <= 0 or needed <= 0:
+            return 0
+        affordable = int(available // (needed / total_layers))
+        if affordable < 1:
+            return 0
+        return min(max(1, total_layers // 2), affordable, total_layers - 1)
+
+    def _gpu_layers(self) -> int:
+        """-1 for all GPU layers, 0 for CPU, or a positive partial layer count for Both."""
+        mode = gpu_budget.device_mode("translating", self.model_id)
+        if mode not in ("gpu", "both", "auto"):
+            return 0
+        if not _llama_cuda_ready():
+            return 0
+        if mode == "both":
+            path = local_model.model_folder(self.model_id) / "model.gguf"
+            layers = self._hybrid_layers(_gguf_block_count(path))
+            if not layers:
+                logging.getLogger(__name__).warning(
+                    "local translation model=%s cannot split layers for Both; using CPU", self.model_id)
+            return layers
+        free = gpu_budget.free_vram_mib()
+        needed = (gpu_budget.MODEL_MIB.get(self.model_id, 0)
+                  + gpu_budget.reserve_mib("translating", self.model_id))
         return -1 if free is not None and free >= needed else 0
 
     def _load(self):
         if self._model is None:
             _release_other_translator(self)
             self._check_gpu_budget()
+            # The CUDA wheel's llama.cpp DLLs still live beside NVIDIA DLLs; register their
+            # folders even for a CPU-only load so the import succeeds.
+            try:
+                stt._add_gpu_libraries()
+            except Exception:
+                pass
+            _prepare_llama_runtime()
             from llama_cpp import Llama
             path = local_model.model_folder(self.model_id) / "model.gguf"
             threads = runtime.cpu_threads()
             layers = self._gpu_layers() if not self._gpu_disabled_reason else 0
-            if layers:
-                stt._add_gpu_libraries()
             try:
                 self._model = Llama(str(path), n_ctx=2048, n_threads=threads, n_threads_batch=threads,
                                     n_gpu_layers=layers, verbose=False)

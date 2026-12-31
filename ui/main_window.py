@@ -904,13 +904,14 @@ class MainWindow(QWidget):
         dialog.setWindowTitle(tr("What's new in {version}").format(version=__version__))
         layout = QVBoxLayout(dialog)
         for text in (
-            "The Local Model dialog now offers Qwen3-ASR 0.6B and 1.7B, Fun-ASR-MLT-Nano "
-            "2512 and Rumble-2-Flash as optional hearing downloads.",
-            "All four cover Vietnamese, Chinese, Cantonese, Japanese, Korean, Arabic, "
-            "Hungarian and Thai; Qwen3-ASR 1.7B is larger and slower, while 0.6B, "
-            "Fun-ASR-MLT-Nano and Rumble-2-Flash fit realtime CPU use.",
-            "All 1.3.8 features, including the speaker announcement-row fix, local Whisper "
-            "guard, Qwen hearing ITN and Capture expressions, remain available.",
+            "Local models now include Rumble-2-Flash GPU (FP32) for faster NVIDIA CUDA "
+            "hearing, and CUDA llama.cpp translation when an NVIDIA GPU is available.",
+            "The EXE stays compact: NVIDIA CUDA runtime files and backends download on "
+            "first use with a GPU model; source installs reuse their installed CUDA packages.",
+            "All 1.3.9 features, including Qwen3-ASR 0.6B/1.7B, Fun-ASR-MLT-Nano 2512 and "
+            "Rumble-2-Flash hearing, remain available.",
+            "Local hearing and translation now have separate device selectors: Auto, CPU, GPU, "
+            "plus Both (hybrid layers) for llama.cpp translation models.",
         ):
             label = QLabel("• " + tr(text))
             label.setWordWrap(True)
