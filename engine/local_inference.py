@@ -28,8 +28,14 @@ class LocalHearing:
             self.close()          # Release the previous model before allocating the next one.
             if selected == "whisper-turbo-vulkan":
                 self._engine = VulkanWhisper()
+            elif selected == "sensevoice":
+                self._engine = LocalSenseVoice()
+            elif selected in ("qwen3-asr-0.6b", "qwen3-asr-1.7b", "rumble-2-flash"):
+                self._engine = LocalQwen3ASR(selected)
+            elif selected == "fun-asr-mlt-nano":
+                self._engine = LocalFunASRNano()
             else:
-                self._engine = LocalSenseVoice() if selected == "sensevoice" else LocalWhisper(selected)
+                self._engine = LocalWhisper(selected)
             self._selected = selected
         return self._engine
 
@@ -139,6 +145,182 @@ class LocalSenseVoice:
         text = str(result.text or "")
         code = str(result.lang or "").strip("<|>") or lang or guess_language(text)
         return tidy(text.strip(), code)
+
+
+_LANGUAGE_PREFIX = re.compile(
+    r"^\s*language\s+([A-Za-z]+)(?:\s*<asr_text>|\s*[,，.。:：]|\s*$)", re.IGNORECASE)
+
+
+def _sherpa_language(reported, text: str, selected: str | None) -> str:
+    """Language label for sherpa models that return text but no language code."""
+    raw = str(reported or "").strip().strip("<|>").lower()
+    if raw:
+        if raw in stt.MAIN_LANGS:
+            return raw
+        if raw in stt.LANGUAGE_NAMES:
+            return stt.LANGUAGE_NAMES[raw]
+    guessed = guess_language(text)
+    if selected:
+        if stt.source_script_ok(text, [selected]):
+            return selected
+        return guessed or selected
+    return guessed or ""
+
+
+class _LocalSherpaModel:
+    model_id = ""
+    title = ""
+
+    def __init__(self):
+        self._recognizer = None
+        self._force_cpu = False
+        self._provider_used = ""
+
+    def close(self):
+        self._recognizer = None
+        self._provider_used = ""
+
+    def _provider(self) -> str:
+        if self._force_cpu:
+            return "cpu"
+        if gpu_budget.device_mode() == "cpu":
+            return "cpu"
+        try:
+            import onnxruntime
+            if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
+                return "cpu"
+        except Exception:
+            return "cpu"
+        free = gpu_budget.free_vram_mib()
+        needed = gpu_budget.MODEL_MIB.get(self.model_id, 0) + gpu_budget.reserve_mib()
+        return "cuda" if free is not None and free >= needed else "cpu"
+
+    def _build(self, provider: str):
+        raise NotImplementedError
+
+    def load(self):
+        if self._recognizer is not None:
+            return
+        problem = local_model.missing(self.model_id)
+        if problem:
+            raise SttError(problem)
+        provider = self._provider()
+        try:
+            try:
+                self._recognizer = self._build(provider)
+            except Exception as error:
+                if provider != "cuda":
+                    raise
+                logging.getLogger(__name__).warning(
+                    "%s could not use the GPU (%s); using the CPU", self.title, error)
+                provider = "cpu"
+                self._recognizer = self._build(provider)
+            self._provider_used = provider
+        except Exception as error:
+            raise SttError(f"{self.title} could not be loaded: {error}") from error
+
+    def transcribe(self, samples, lang, prefer=()):
+        self.load()
+        try:
+            try:
+                return self._decode_once(samples, lang)
+            except SttError:
+                raise
+            except Exception as error:
+                if self._provider_used != "cuda" or not LocalWhisper._cuda_error(error):
+                    raise
+                logging.getLogger(__name__).warning(
+                    "%s GPU inference failed (%s); reloading on CPU", self.title, error)
+                self._force_cpu = True
+                self.close()
+                self.load()
+                return self._decode_once(samples, lang)
+        except SttError:
+            raise
+        except Exception as error:
+            raise SttError(f"{self.title} could not transcribe: {error}") from error
+
+    def _decode_once(self, samples, lang):
+        stream = self._recognizer.create_stream()
+        stream.accept_waveform(16000, samples)
+        self._recognizer.decode_stream(stream)
+        result = stream.result
+        text = str(result.text or "").strip()
+        reported = str(getattr(result, "lang", "") or "")
+        match = _LANGUAGE_PREFIX.match(text)
+        if match:
+            if not reported:
+                reported = match.group(1)
+            text = text[match.end():].strip()
+            if not text:
+                # Rumble's int8 model can emit only its language tag in Auto mode
+                # (seen on Vietnamese); retry once with that tag as the prompt.
+                retry = self._recognizer.create_stream()
+                try:
+                    retry.set_option("language", match.group(1))
+                except Exception:
+                    pass
+                else:
+                    retry.accept_waveform(16000, samples)
+                    self._recognizer.decode_stream(retry)
+                    reversed_result = retry.result
+                    text = str(reversed_result.text or "").strip()
+                    again = _LANGUAGE_PREFIX.match(text)
+                    if again:
+                        if not reported:
+                            reported = again.group(1)
+                        text = text[again.end():].strip()
+        code = _sherpa_language(reported, text, lang)
+        return tidy(text, code)
+
+
+class LocalQwen3ASR(_LocalSherpaModel):
+    """Qwen3-ASR 0.6B/1.7B and Rumble-2-Flash share the Qwen3-ASR ONNX architecture."""
+    _SPECS = {
+        "qwen3-asr-0.6b": (512, 256),
+        "qwen3-asr-1.7b": (1024, 256),
+        "rumble-2-flash": (512, 512),
+    }
+
+    def __init__(self, model_id: str = "qwen3-asr-0.6b"):
+        super().__init__()
+        self.model_id = model_id
+        self.title = local_model.MODELS[model_id][0]
+
+    def _build(self, provider: str):
+        import sherpa_onnx
+        root = local_model.model_folder(self.model_id)
+        max_total_len, max_new_tokens = self._SPECS[self.model_id]
+        return sherpa_onnx.OfflineRecognizer.from_qwen3_asr(
+            conv_frontend=str(root / "conv_frontend.onnx"),
+            encoder=str(root / "encoder.int8.onnx"),
+            decoder=str(root / "decoder.int8.onnx"),
+            tokenizer=str(root / "tokenizer"),
+            num_threads=runtime.cpu_threads(),
+            provider=provider,
+            max_total_len=max_total_len,
+            max_new_tokens=max_new_tokens,
+            hotwords="",
+        )
+
+
+class LocalFunASRNano(_LocalSherpaModel):
+    model_id = "fun-asr-mlt-nano"
+    title = "Fun-ASR-MLT-Nano 2512"
+
+    def _build(self, provider: str):
+        import sherpa_onnx
+        root = local_model.model_folder(self.model_id)
+        return sherpa_onnx.OfflineRecognizer.from_funasr_nano(
+            encoder_adaptor=str(root / "encoder_adaptor.int8.onnx"),
+            llm=str(root / "llm.int8.onnx"),
+            embedding=str(root / "embedding.int8.onnx"),
+            tokenizer=str(root / "tokenizer"),
+            num_threads=runtime.cpu_threads(),
+            provider=provider,
+            itn=True,
+            hotwords="",
+        )
 
 
 LANGUAGES = {"en": "eng_Latn", "vi": "vie_Latn", "zh": "zho_Hans", "yue": "yue_Hant",

@@ -904,11 +904,13 @@ class MainWindow(QWidget):
         dialog.setWindowTitle(tr("What's new in {version}").format(version=__version__))
         layout = QVBoxLayout(dialog)
         for text in (
-            "Speaker announcements for supported but unselected languages such as Korean, "
-            "Japanese or Chinese now show the 【Speaking …】 notice instead of an empty "
-            "Speaker row.",
-            "All 1.3.7 features, including the local Whisper selected-language guard, Qwen "
-            "hearing number normalization and Capture expressions, remain available.",
+            "The Local Model dialog now offers Qwen3-ASR 0.6B and 1.7B, Fun-ASR-MLT-Nano "
+            "2512 and Rumble-2-Flash as optional hearing downloads.",
+            "All four cover Vietnamese, Chinese, Cantonese, Japanese, Korean, Arabic, "
+            "Hungarian and Thai; Qwen3-ASR 1.7B is larger and slower, while 0.6B, "
+            "Fun-ASR-MLT-Nano and Rumble-2-Flash fit realtime CPU use.",
+            "All 1.3.8 features, including the speaker announcement-row fix, local Whisper "
+            "guard, Qwen hearing ITN and Capture expressions, remain available.",
         ):
             label = QLabel("• " + tr(text))
             label.setWordWrap(True)

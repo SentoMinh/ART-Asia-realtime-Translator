@@ -32,7 +32,7 @@ openvr>=2.12
 # Local speech recognition and translation.
 faster-whisper>=1.2
 huggingface-hub>=0.30    # model cache/downloads used by faster-whisper
-sherpa-onnx>=1.12        # SenseVoice on CPU
+sherpa-onnx>=1.13.4     # SenseVoice, Qwen3-ASR, Fun-ASR-MLT-Nano and Rumble-2-Flash on CPU
 ctranslate2>=4.8.2       # local NLLB and Qwen3 translation
 tokenizers>=0.21         # NLLB tokenizer, without a PyTorch runtime
 

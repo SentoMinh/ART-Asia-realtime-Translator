@@ -2,7 +2,7 @@
 
 Saved 2026-10-22 at the user's request. Scope: text translation after speech recognition, running on the user's PC. Speech-recognition and text-to-speech model variants are separate tasks.
 
-> Current release version: **1.3.8** (30 December 2026). The local `dist/1.3.1/` build is older and preserved. Active local translators are NLLB, Hy-MT2 1.8B, Index-Translate 2B and Hy-MT3 1.8B/7B; Qwen3 1.7B and Qwen3.8 27B were removed on 29 December 2026 and retain cleanup-only cards. The Local Model dialog has Manual/Presets tabs and a Local device Auto/GPU/CPU choice (Auto keeps the 3 GiB reserve, GPU skips it, CPU forces CPU). The evaluation below remains historical evidence.
+> Current release version: **1.3.9** (30 December 2026). The local `dist/1.3.1/` build is older and preserved. Active local translators are NLLB, Hy-MT2 1.8B, Index-Translate 2B and Hy-MT3 1.8B/7B; Qwen3 1.7B and Qwen3.8 27B were removed on 29 December 2026 and retain cleanup-only cards. The Local Model dialog has Manual/Presets tabs and a Local device Auto/GPU/CPU choice (Auto keeps the 3 GiB reserve, GPU skips it, CPU forces CPU). The evaluation below remains historical evidence.
 
 ## Decision rule
 

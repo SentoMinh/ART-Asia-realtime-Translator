@@ -14,7 +14,9 @@ PROBE_INTERVAL_S = 10.0
 MODEL_MIB = {"nllb-200-ct2": 1536, "hy-mt2-1.8b": 1536,
              "index-translate-2b": 2048,
              "hy-mt3-1.8b": 2048, "hy-mt3-7b": 8192,
-             "large-v3-turbo": 1792, "phowhisper-small": 768, "sensevoice": 768}
+             "large-v3-turbo": 1792, "phowhisper-small": 768, "sensevoice": 768,
+             "qwen3-asr-0.6b": 1536, "qwen3-asr-1.7b": 4096,
+             "fun-asr-mlt-nano": 1536, "rumble-2-flash": 1024}
 
 
 def free_vram_mib() -> int | None:

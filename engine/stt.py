@@ -108,6 +108,7 @@ def in_own_script(text: str, lang: str) -> bool:
 HAN = ((0x4E00, 0x9FFF), (0x3400, 0x4DBF), (0xF900, 0xFAFF))
 KANA = ((0x3040, 0x30FF),)
 VIETNAMESE = set("ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ")
+HUNGARIAN = set("áéíóöúüőű")
 
 
 def guess_language(text: str) -> str:
@@ -126,7 +127,11 @@ def guess_language(text: str) -> str:
     for lang in ("ko", "ru", "th", "ar", "hi"):
         if share(SCRIPTS[lang]) >= 0.5:
             return lang
-    return "vi" if sum(ch in VIETNAMESE for ch in letters) * 20 >= len(letters) else "en"
+    if sum(ch in VIETNAMESE for ch in letters) * 20 >= len(letters):
+        return "vi"
+    if any(ch in HUNGARIAN for ch in letters):
+        return "hu"
+    return "en"
 
 
 def mostly_chinese(text: str) -> bool:

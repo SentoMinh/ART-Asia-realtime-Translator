@@ -1,10 +1,10 @@
 # Deep Technical Scan: VoiceLinkVR / VRCLS vs. ART (VRChat Translator)
 
-> **Historical snapshot (November 2026):** written against ART 1.2.0. Current release is **1.3.8**. Several observations/recommendations below are now implemented: process-specific application loopback (up to 8 apps), up to three target languages and concurrent online translation, and VAD timing calibration. Local Qwen models (Qwen3.8 27B and Qwen3 1.7B) were removed; Qwen2.5 was never offered. Active local translators are NLLB, Hy-MT2, Index-Translate and Hy-MT3. Treat the scan as a dated comparison.
+> **Historical snapshot (November 2026):** written against ART 1.2.0. Current release is **1.3.9**. Several observations/recommendations below are now implemented: process-specific application loopback (up to 8 apps), up to three target languages and concurrent online translation, and VAD timing calibration. Local Qwen models (Qwen3.8 27B and Qwen3 1.7B) were removed; Qwen2.5 was never offered. Active local translators are NLLB, Hy-MT2, Index-Translate and Hy-MT3. Treat the scan as a dated comparison.
 
 > **Document Type:** External Architecture Deep Scan, Engine Analysis & Comparative Benchmark
 > **Target Upstream:** [VoiceLinkVR/VRCLS](https://github.com/VoiceLinkVR/VRCLS) (Commit `5b489c4`, v0.6.0-fix3)
-> **Local Reference:** ART (Asia Realtime Translator / `vrchat-translator` 1.3.8)
+> **Local Reference:** ART (Asia Realtime Translator / `vrchat-translator` 1.3.9)
 > **Date:** November 2026
 
 ---

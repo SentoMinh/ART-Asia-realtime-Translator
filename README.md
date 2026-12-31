@@ -4,7 +4,9 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
-> **Release status:** the latest published GitHub release is **v1.3.8**. The local `dist/1.3.1/` build is older and preserved.
+> **Release status:** the latest published GitHub release is **v1.3.9**. The local `dist/1.3.1/` build is older and preserved.
+
+**1.3.9** adds four optional local hearing models to the Local Model dialog: Qwen3-ASR 0.6B/1.7B, Fun-ASR-MLT-Nano 2512 and Rumble-2-Flash, all covering the app's target languages through sherpa-onnx.
 
 **1.3.8** fixes speaker announcement rows for supported but unselected languages (for example Korean, Japanese or Chinese): they now show `【Speaking …】` instead of an empty `Speaker` row.
 
@@ -50,6 +52,13 @@ active application and shows a clear message when several are active.
 
 This is source behavior. Live application-audio capture quality, Windows 10 and packaged
 builds were not exercised for this change.
+
+## What's new in 1.3.9
+
+- **New local hearing models**: the Local Model dialog now offers **Qwen3-ASR 0.6B**, **Qwen3-ASR 1.7B**, **Fun-ASR-MLT-Nano 2512** and **Rumble-2-Flash** as pinned, hash-checked Hugging Face downloads. All four cover English, Chinese, Cantonese, Vietnamese, Japanese, Korean, Arabic, Hungarian and Thai; they run through the bundled `sherpa-onnx` runtime (1.13.4+).
+- **Runtime handling**: Qwen3-ASR/Rumble share the `from_qwen3_asr` adapter, Fun-ASR uses `from_funasr_nano` with ITN; leading model language tags such as `language Vietnamese<asr_text>` are stripped and used as the language label, and Rumble's tag-only automatic result retries once with that language prompt. Hungarian script cues were added to automatic language guessing.
+- **CPU benchmarks** (7 clips: vi/ja/ar/mixed/cantonese/en-noise/zh, 1 thread, this PC): Rumble-2-Flash load 1.3 s, median 0.13–0.30 RTF; Qwen3-ASR 0.6B load 2.45 s, 0.27–0.38 RTF; Fun-ASR-MLT-Nano load 4.09 s, 0.15–0.35 RTF; Qwen3-ASR 1.7B load 5.78 s, 0.52–0.91 RTF. Qwen3-ASR 0.6B gave the strongest overall transcripts; Rumble was fastest but weaker on Vietnamese/Cantonese/Arabic.
+- **Update notice**: What's new copy updated for 1.3.9 with Chinese and Vietnamese translations.
 
 ## What's new in 1.3.8
 
@@ -288,10 +297,10 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.3.8 `
+powershell -File tools\build.ps1 -DistPath dist\1.3.9 `
   -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.8 `
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.3.9 `
   -MixerBuild <validated-mixer-dir>
 ```
 
@@ -302,7 +311,7 @@ Check the packaged program with isolated settings:
 ```powershell
 $env:APPDATA = "$PWD\selfcheck\appdata"
 $env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
-.\dist\1.3.8\VRChat-Translator.exe --selfcheck
+.\dist\1.3.9\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 

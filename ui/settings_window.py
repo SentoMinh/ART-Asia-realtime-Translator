@@ -1100,7 +1100,7 @@ class LocalModelDialog(QDialog):
             model_note.setObjectName("dim")
             model_note.setWordWrap(True)
             details.addWidget(model_note)
-            if model in ("hy-mt3-7b",):
+            if model in ("hy-mt3-7b", "qwen3-asr-1.7b"):
                 caution = QLabel(tr("Large model: needs substantial free RAM and may be slow on CPU alongside VRChat."))
                 caution.setObjectName("dim")
                 caution.setWordWrap(True)

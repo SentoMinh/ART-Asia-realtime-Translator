@@ -1,5 +1,43 @@
 # Change log
 
+## 1.3.9 - 30 December 2026 - Qwen3-ASR, Fun-ASR-MLT-Nano and Rumble-2-Flash local hearing
+
+Source and release version is **1.3.9** (published 30 December 2026). Full test suite:
+**1,268 tests passed in 59.46 s** on 30 December 2026. The packaged one-file EXE and
+folder build passed `--selfcheck` under isolated AppData; live VRChat/GPU/headset checks
+remain unverified.
+
+- **New optional local hearing models:** the Local Model dialog now lists and downloads
+  pinned, SHA-256-verified sherpa-onnx models **Qwen3-ASR 0.6B** (~987 MB), **Qwen3-ASR
+  1.7B** (~2.40 GB), **Fun-ASR-MLT-Nano 2512** (~1.01 GB) and **Rumble-2-Flash** (~658 MB).
+  All four cover English, Chinese, Cantonese, Vietnamese, Japanese, Korean, Arabic,
+  Hungarian and Thai. Existing presets/default selections are unchanged.
+- **Runtime adapters:** `LocalQwen3ASR` routes Qwen3-ASR 0.6B/1.7B and Rumble-2-Flash
+  through `sherpa_onnx.OfflineRecognizer.from_qwen3_asr`; `LocalFunASRNano` routes
+  Fun-ASR-MLT-Nano through `from_funasr_nano` with ITN enabled. Both share CPU/optional
+  ONNX-CUDA provider selection with automatic CPU fallback and VRAM budget entries.
+  `requirements.txt` now requires `sherpa-onnx>=1.13.4`.
+- **Output/language handling:** leading `language <Name>` tags from Qwen3-ASR 1.7B and
+  Rumble-2-Flash (`language Vietnamese<asr_text>`, `language Japanese。…`, etc.) are
+  stripped and used as the language label; when Rumble returns only a tag in Auto mode
+  (observed on Vietnamese), it retries once with that language prompt. Selected languages
+  are not forced into these models, avoiding the Whisper-style translation bug. Hungarian
+  accented-letter cues were added to `guess_language`, and the 1.7B card shows the large
+  model caution.
+- **CPU benchmark on this PC** (7 clips vi/ja/ar/mixed/cantonese/en-noise/zh; 1 app thread;
+  median RTF per clip): Rumble-2-Flash load 1.30 s, 0.132–0.303 RTF, peak working set
+  ~1.1 GB, fastest but weaker on Vietnamese/Cantonese/Arabic; Qwen3-ASR 0.6B load 2.45 s,
+  0.270–0.381 RTF, ~1.19 GB peak RSS, strongest overall transcripts; Fun-ASR-MLT-Nano load
+  4.09 s, 0.153–0.350 RTF, ~1.65 GB peak RSS, good Vietnamese/Cantonese but spacing/noisier
+  English; Qwen3-ASR 1.7B load 5.78 s, 0.518–0.908 RTF, ~2.40 GB peak RSS, slower but
+  strong Japanese/Vietnamese/Chinese. With `VRCT_CPU_THREADS=2`, short-clip medians
+  improved to Rumble 0.54–0.79 s, Qwen3-ASR 0.6B 1.00–1.34 s, Fun-ASR 0.74–1.04 s and
+  Qwen3-ASR 1.7B 2.13–2.84 s. These are synthetic test clips on this PC, not a live
+  VRChat benchmark.
+- **Update notice/tests:** What's new copy updated/localized in `_ZH`/`_VI`; tests cover
+  pinned metadata, factory routing/options, prefix cleanup and Rumble retry, Hungarian
+  guessing, CPU availability and model cards.
+
 ## 1.3.8 - 30 December 2026 - Speaker language announcement rows
 
 Source and release version is **1.3.8** (published 30 December 2026). Full test suite:
