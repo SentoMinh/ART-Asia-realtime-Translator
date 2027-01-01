@@ -1,6 +1,6 @@
 # Project priorities
 
-Updated 2026-12-31 for release **1.4.0** (local `dist/1.3.1/` build is older and preserved). See [CHANGELOG.md](CHANGELOG.md) for current release/source changes and [LATENCY_REPORT.md](LATENCY_REPORT.md) for the research and evidence index.
+Updated 2027-01-01 for source and release **1.4.1** (published; local `dist/1.3.1/` build is older and preserved). See [CHANGELOG.md](CHANGELOG.md) for current release/source changes and [LATENCY_REPORT.md](LATENCY_REPORT.md) for the research and evidence index.
 
 ## Current focus
 
@@ -29,7 +29,7 @@ Temporary demo previews opened during development should close automatically aft
 
 ## Follow-up backlog (GitHub Project & Issues)
 
-Project board: [ART Translator Backlog](https://github.com/users/SentoMinh/projects/3)
+Project board: [ART Translator Backlog](https://github.com/users/SentoMinh/projects/3) (linked to the repository's [Projects](https://github.com/SentoMinh/ART-Asia-realtime-Translator/projects) tab)
 
 Tracked publicly so they can be picked up later:
 
@@ -37,5 +37,15 @@ Tracked publicly so they can be picked up later:
 - [#2 Add Qwen3-ASR 0.6B FP32 GPU hearing model after public hosting is available](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/2)
 - [#3 Re-evaluate rejected GPU hearing experiments and CUDA decoder limits](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/3)
 - [#4 Evaluate newer local translation candidates and Cantonese/Hungarian quality](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/4)
+- [#5 Fix window resize lag and glitches, especially when shrinking](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/5)
+- [#6 Stop skipping recognized speech translations](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/6)
+- [#7 Speed up local translation without skipping lines](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/7)
+- [#8 Prepare and validate the next release with translation and resize fixes](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/8)
+- [#9 Fix clipped Local Model preset descriptions](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/9)
+- [#10 Fix long-session resize lag when the chat log fills up](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/10)
+- [#11 Add Chatbox languages picker to the main window language row](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/11)
+- [#12 Speaker chatbox messages ignore selected Chatbox languages](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/12)
+- [#13 Keep the VR wrist panel smooth during long sessions](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/13)
+- [#14 Add VR tap-to-copy source/translation and drag scrolling](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/14)
 
 For 1.4.0, local models include Rumble-2-Flash GPU (FP32) with on-demand CUDA runtime downloads, CUDA llama.cpp translation, per-role Auto/CPU/GPU/Both device selectors and tiered Low/Mid/High presets. Live VRChat, headset, game-FPS and Windows 10 checks are still outstanding (issue #1).

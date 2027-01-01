@@ -13,9 +13,10 @@ SHORT = {"en": "EN", "zh": "ZH", "yue": "YUE", "vi": "VI", "ja": "JA", "ko": "KO
 class LanguagePicker(QComboBox):
     selection_changed = Signal(list)
 
-    def __init__(self, with_auto=False, parent=None):
+    def __init__(self, with_auto=False, parent=None, auto_label="Auto-detect"):
         super().__init__(parent)
         self.with_auto = with_auto
+        self.auto_label = auto_label
         self._selected = [AUTO] if with_auto else ["en"]
         self._updating = True
         for code in ([AUTO] if with_auto else []) + list(PICK_LANGS):
@@ -32,7 +33,7 @@ class LanguagePicker(QComboBox):
     def currentText(self):
         if len(self._selected) == 1:
             code = self._selected[0]
-            return tr("Auto-detect") if code == AUTO else tr(LANGS[code])
+            return tr(self.auto_label) if code == AUTO else tr(LANGS[code])
         return ", ".join(SHORT[code] for code in self._selected)
 
     def set_selected(self, codes, emit=False):
@@ -92,7 +93,7 @@ class LanguagePicker(QComboBox):
     def retranslate(self):
         for index in range(self.count()):
             code = self.itemData(index)
-            self.setItemText(index, tr("Auto-detect") if code == AUTO else tr(LANGS[code]))
+            self.setItemText(index, tr(self.auto_label) if code == AUTO else tr(LANGS[code]))
         self.set_selected(self._selected)
 
     def paintEvent(self, event):

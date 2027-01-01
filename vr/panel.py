@@ -13,11 +13,13 @@ from PySide6.QtWidgets import (QAbstractButton, QGridLayout, QHBoxLayout, QLabel
 from ui import theme
 from ui.backend import AUTO, LANGS, Backend, Status, Utterance
 from ui.i18n import tr
-from ui.log_view import SHORT, LogView
+from ui.log_view import SHORT, LogView, SelectableText
 
 SIZE = (720, 480)      # px; SteamVR stretches it to the width chosen in the settings
 SHADOW_BELOW = 50      # backdrop % under which the letters get a dark shadow, as in the window
 CURSOR_SIZE = 16
+DRAG_SCROLL_THRESHOLD = 6   # px of vertical movement before a text tap becomes a scroll drag
+DRAG_SCROLL_GAIN = 3.0      # content pixels scrolled per panel pixel dragged
 
 
 @lru_cache(maxsize=2)
@@ -58,9 +60,14 @@ class WristPanel(QWidget):
         self._held = False
         self._pressed_button = None
         self._scroll_drag_offset: int | None = None
+        self._drag_scroll_y: int | None = None
+        self._drag_scroll_value = 0
+        self._drag_moved = False
+        self._drag_copy = None
         self._tips = []
         self._languages = (["vi"], [AUTO])
         self._picking_language: str | None = None
+        self._frame_buffer: QImage | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 10, 14, 12)
@@ -127,6 +134,7 @@ class WristPanel(QWidget):
         root.addWidget(self.language_menu)
         root.addWidget(self.log, 1)
         self.log.verticalScrollBar().valueChanged.connect(lambda _value: self.changed.emit())
+        self.log.row_changed.connect(self._log_row_changed)
 
         backend.status_changed.connect(self.show_status)
         backend.utterance.connect(self.show_utterance)
@@ -151,6 +159,37 @@ class WristPanel(QWidget):
         bar = self.log.verticalScrollBar()
         bar.setValue(bar.value() + pixels)
         self.interaction_changed.emit()
+
+    def _log_row_changed(self) -> None:
+        # Copied/copy-cleared feedback changes the row header: redraw the wrist picture.
+        self.changed.emit()
+        self.interaction_changed.emit()
+
+    def _over_log(self, point) -> bool:
+        viewport = self.log.viewport()
+        return viewport.rect().contains(viewport.mapFrom(self, point))
+
+    def _copy_target_at(self, point):
+        viewport = self.log.viewport()
+        if not viewport.rect().contains(viewport.mapFrom(self, point)):
+            return None
+        target = viewport.childAt(viewport.mapFrom(self, point))
+        while target is not None and target is not viewport:
+            if isinstance(target, SelectableText):
+                row = target.row
+                text = row.label_text(target)
+                return (row, text) if text else None
+            target = target.parentWidget()
+        return None
+
+    def _clear_drag(self) -> None:
+        self._drag_scroll_y = None
+        self._drag_copy = None
+        self._drag_moved = False
+
+    @property
+    def drag_scrolling(self) -> bool:
+        return self._drag_scroll_y is not None and self._drag_moved
 
     def set_languages(self, mine: list[str], theirs: list[str]) -> None:
         self._languages = (list(mine), list(theirs))
@@ -214,10 +253,11 @@ class WristPanel(QWidget):
         self.interaction_changed.emit()
 
     def point(self, uv: tuple[float, float] | None, held: bool = False) -> None:
-        """Select buttons on release or drag the scrollbar while held; leaving cancels."""
+        """Select buttons and copy text on release; drag anywhere in the log to scroll."""
         point = QPoint(round(uv[0] * self.width()), round(uv[1] * self.height())) if uv is not None else None
         bar = self.log.verticalScrollBar()
         old_scroll = bar.value()
+        text_drag = self._drag_scroll_y is not None
         if point is None or not held or not bar.isVisible() or bar.maximum() <= bar.minimum():
             self._scroll_drag_offset = None
         else:
@@ -249,18 +289,42 @@ class WristPanel(QWidget):
             if self._pressed_button is not None:
                 self._pressed_button.setDown(False)
             self._pressed_button = None
+            self._clear_drag()
         elif held and not self._held:
             self._pressed_button = target
+            if target is None and self._scroll_drag_offset is None and self._over_log(point):
+                self._drag_scroll_y = point.y()
+                self._drag_scroll_value = bar.value()
+                self._drag_moved = False
+                self._drag_copy = self._copy_target_at(point)
+        if held and self._drag_scroll_y is not None:
+            dy = point.y() - self._drag_scroll_y
+            if abs(dy) >= DRAG_SCROLL_THRESHOLD:
+                self._drag_moved = True
+            if self._drag_moved and bar.maximum() > bar.minimum():
+                value = round(self._drag_scroll_value - dy * DRAG_SCROLL_GAIN)
+                bar.setValue(max(bar.minimum(), min(bar.maximum(), value)))
         if self._pressed_button is not None:
             self._pressed_button.setDown(held and target is self._pressed_button)
         clicked = False
+        copied = None
         if not held and self._held:
             pressed, self._pressed_button = self._pressed_button, None
             if pressed is not None and pressed is target:
                 clicked = True
                 pressed.click()
-        changed = (held != self._held or bar.value() != old_scroll
-                   or (previous is not None and previous.isDown() != was_down))
+            if self._drag_scroll_y is not None:
+                if not self._drag_moved:
+                    copied = self._drag_copy
+                self._clear_drag()
+        if copied is not None:
+            row, text = copied
+            row.copy_text(text)
+        # Drag scrolling only changes the scrollbar; its valueChanged signal already marks the
+        # picture dirty. Do not force the urgent path on every 125 Hz pointer tick.
+        changed = (held != self._held
+                   or (previous is not None and previous.isDown() != was_down)
+                   or (bar.value() != old_scroll and not text_drag))
         self._held = held
         if changed:
             self.interaction_changed.emit()
@@ -342,7 +406,9 @@ class WristPanel(QWidget):
         layout = self.layout()
         if layout is not None:
             layout.activate()
-        picture = QImage(self.size(), QImage.Format_ARGB32_Premultiplied)
+        if self._frame_buffer is None or self._frame_buffer.size() != self.size():
+            self._frame_buffer = QImage(self.size(), QImage.Format_ARGB32_Premultiplied)
+        picture = self._frame_buffer
         picture.fill(Qt.transparent)
         self.render(picture)
         if include_pointer and self._pointer is not None:

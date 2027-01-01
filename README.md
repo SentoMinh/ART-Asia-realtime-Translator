@@ -4,7 +4,9 @@
 
 ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
 
-> **Release status:** the latest published GitHub release is **v1.4.0**. The local `dist/1.3.1/` build is older and preserved.
+> **Release status:** the latest published GitHub release is **v1.4.1**. Source is **1.4.1**. The local `dist/1.3.1/` build is older and preserved.
+
+**1.4.1** queues every recognized line for translation without skipping, speeds up local translation, smooths window resize with a full log, wraps Local Model preset descriptions fully, adds a **Chatbox languages** picker to the main language row, and improves the SteamVR wrist panel with tap-to-copy text, drag scrolling and smoother long sessions.
 
 **1.4.0** adds Rumble-2-Flash GPU (FP32) with on-demand CUDA runtime downloads, CUDA llama.cpp translation, per-role Auto/CPU/GPU/Both device selectors and tiered low/mid/high local presets.
 
@@ -28,7 +30,7 @@ ART is a desktop overlay for VRChat that turns speech into text, translates it, 
 - **Hears your microphone**, translates what you say, and sends it to the VRChat chatbox.
 - **Translates typed text** and sends it with the current language choices.
 - **Mixes a running app's music** into your microphone on Windows 11 with the optional mixer.
-- **Shows the chat log on your wrist** when SteamVR is running.
+- **Shows the chat log on your wrist** when SteamVR is running: tap a source or translated line to copy it, drag the chat to scroll up or down, and use the wrist quick controls for text size and panel darkness.
 
 ## Multiple application audio (source, Windows 11)
 
@@ -110,7 +112,7 @@ The named service is stored in **Settings → Services/API** with its URL, key a
 | **More actions** arrow | Move to VRChat, music, voice detector, window language, VR and clear chat. |
 | **Pin** | Keep the window above the game. |
 | **Gear** (beside the pin) | Open Settings. |
-| I speak / They speak / Translated to | Pick up to three languages for each role. |
+| I speak / They speak / Translated to / Chatbox languages | Pick up to three languages for each role. **Chatbox languages** uses **Auto** to follow They speak (or the last language heard, English until then), or pick up to three languages to send to VRChat. |
 | Text box + Send | Type a message, press Enter, and send the translation. The arrow beside Send chooses the typed-text target. |
 | Minimise / Maximise / Close | Standard window controls. |
 
@@ -238,10 +240,10 @@ Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LO
 The one-file build needs the native Whisper Vulkan DLL at `assets/whisper-vulkan/art_whisper_vulkan.dll` (or pass `-WhisperBuild <dir>`). The validated mixer DLL directory can be passed with `-MixerBuild`.
 
 ```powershell
-powershell -File tools\build.ps1 -DistPath dist\1.4.0 `
+powershell -File tools\build.ps1 -DistPath dist\1.4.1 `
   -MixerBuild <validated-mixer-dir>
 
-powershell -File tools\build.ps1 -Folder -DistPath dist\1.4.0 `
+powershell -File tools\build.ps1 -Folder -DistPath dist\1.4.1 `
   -MixerBuild <validated-mixer-dir>
 ```
 
@@ -252,7 +254,7 @@ Check the packaged program with isolated settings:
 ```powershell
 $env:APPDATA = "$PWD\selfcheck\appdata"
 $env:LOCALAPPDATA = "$PWD\selfcheck\localappdata"
-.\dist\1.4.0\VRChat-Translator.exe --selfcheck
+.\dist\1.4.1\VRChat-Translator.exe --selfcheck
 Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ```
 

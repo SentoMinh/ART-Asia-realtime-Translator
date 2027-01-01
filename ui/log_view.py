@@ -1,9 +1,10 @@
 """The chat log: one row per spoken or typed line, newest at the bottom."""
 from __future__ import annotations
 
+import time
 from html import escape
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsDropShadowEffect, QLabel, QScrollArea, QVBoxLayout,
                                QWidget)
@@ -14,6 +15,8 @@ from .i18n import tr, tr_note
 from .expressive import expressive_text
 
 MAX_ROWS = 200
+LIVE_RESIZE_ROWS = 12       # freeze word-wrap layout during drags once the log is heavy
+LIVE_RESIZE_GAP_S = 0.12    # consecutive resize events within this window use the frozen preview
 FLOATING_DIM = "#d9d9e3"   # the small grey text, lighter when there is no background behind it
 SHORT = {"en": "EN", "zh": "ZH", "vi": "VI", "yue": "ZH(HK)", "ja": "JA", "ko": "KO", "ar": "AR",
          "hu": "HU", "th": "TH"}
@@ -53,6 +56,8 @@ class SelectableText(QLabel):
 
 
 class LogRow(QFrame):
+    copied_changed = Signal()
+
     def __init__(self, utterance: Utterance, parent=None):
         super().__init__(parent)
         self.utterance = utterance
@@ -116,6 +121,26 @@ class LogRow(QFrame):
         """What a click copies: what was said (the original text), or the translation when a
         line has no original."""
         return self.other_language() or self.utterance.original or self.utterance.translation
+
+    def label_text(self, label: QLabel) -> str:
+        """Plain text shown by one clickable line of this row (source or a translation)."""
+        u = self.utterance
+        if label is self.original:
+            return self.other_language() or u.original or u.translation
+        if not u.final and not u.panel_translations:
+            return ""      # the waiting line says "listening." / "translating.", not a translation
+        labels = (self.translation, self.translation2, self.translation3)
+        if label in labels:
+            index = labels.index(label)
+            if u.panel_targets:
+                if index >= len(u.panel_targets):
+                    return ""
+                return dict(u.panel_translations).get(u.panel_targets[index], "")
+            if label is self.translation:
+                return u.translation
+            if label is self.translation2:
+                return u.translation2
+        return ""
 
     def refresh(self) -> None:
         u = self.utterance
@@ -233,14 +258,18 @@ class LogRow(QFrame):
         QGuiApplication.clipboard().setText(text)
         self._copied = True
         self.refresh()
+        self.copied_changed.emit()
         QTimer.singleShot(1200, self._uncopy)
 
     def _uncopy(self):
         self._copied = False
         self.refresh()
+        self.copied_changed.emit()
 
 
 class LogView(QScrollArea):
+    row_changed = Signal()
+
     def __init__(self, parent=None, *, greeting=False):
         super().__init__(parent)
         self.setWidgetResizable(True)
@@ -257,6 +286,10 @@ class LogView(QScrollArea):
         self._greeting.setTextFormat(Qt.RichText)
         self._greeting.setAlignment(Qt.AlignCenter)
         self._greeting.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self._greeting_px = 16
+        self._greeting_base_width = None
+        self._greeting_hint = None
+        self._fitting_greeting = False
         self._greeting.setStyleSheet(self._greeting_style(16))
         if greeting:
             # It is the first chat line: new lines are added below it and push it up.
@@ -267,6 +300,12 @@ class LogView(QScrollArea):
         self._look = (17, True, False)
         self._expressive = False
         self._stick = True
+        self._live_resize = False
+        self._frozen_for_resize = False
+        self._last_resize_at = 0.0
+        self._resize_settle = QTimer(self)
+        self._resize_settle.setSingleShot(True)
+        self._resize_settle.timeout.connect(self._thaw_after_resize)
         bar = self.verticalScrollBar()
         bar.valueChanged.connect(self._moved)
         bar.rangeChanged.connect(self._grew)
@@ -282,11 +321,19 @@ class LogView(QScrollArea):
         row = LogRow(utterance)
         row.set_look(*self._look)
         row.set_expressive(self._expressive)
+        row.copied_changed.connect(self.row_changed.emit)
         self._rows[utterance.id] = row
         self._layout.addWidget(row)
         while len(self._rows) > MAX_ROWS:
-            oldest = next(iter(self._rows))
-            self._rows.pop(oldest).deleteLater()
+            oldest_id = next(iter(self._rows))
+            oldest = self._rows.pop(oldest_id)
+            # Detach immediately so pending deferred deletes cannot keep old rows in the
+            # layout or keep painting them when the event loop is busy (long VR sessions).
+            self._layout.removeWidget(oldest)
+            oldest.hide()
+            oldest.deleteLater()
+        if self._live_resize and len(self._rows) >= LIVE_RESIZE_ROWS:
+            self._freeze_for_resize()
         return row
 
     def clear(self) -> None:
@@ -326,6 +373,8 @@ class LogView(QScrollArea):
             '<tr><td>◟</td><td align="center">___________________________</td><td>◞</td></tr>'
             '<tr><td colspan="3" align="center">|/</td></tr>'
             '<tr><td colspan="3" align="center">ฅ^&gt;⩊&lt;^ ฅ</td></tr></table>')
+        self._greeting_base_width = None
+        self._greeting_hint = None
         self._fit_greeting()
 
     @staticmethod
@@ -334,22 +383,99 @@ class LogView(QScrollArea):
         # needs its own font-size so the first line can shrink in narrow windows.
         return f"color: {theme.TEXT}; font-family: Consolas; font-size: {px}px;"
 
-    def _fit_greeting(self) -> None:
-        width = max(1, self.viewport().width() - 8)
-        px = 16
+    def _apply_greeting_style(self, px: int) -> None:
+        self._greeting_px = px
         self._greeting.setStyleSheet(self._greeting_style(px))
-        for _ in range(4):
-            hint = self._greeting.sizeHint().width()
-            if hint <= width:
+
+    def _fit_greeting(self) -> None:
+        if self._greeting.isHidden() or self._fitting_greeting:
+            return
+        self._fitting_greeting = True
+        try:
+            width = max(1, self.viewport().width() - 8)
+            if self._greeting_base_width is None:
+                self._apply_greeting_style(16)
+                self._greeting_base_width = self._greeting.sizeHint().width()
+                self._greeting_hint = self._greeting_base_width
+            base = self._greeting_base_width
+            px = 16 if base <= width else max(6, int(16 * width / max(1, base)))
+            if (px == self._greeting_px and self._greeting_hint is not None
+                    and self._greeting_hint <= width):
                 return
-            smaller = max(6, int(px * width / max(1, hint)))
-            if smaller >= px:
-                return
-            px = smaller
-            self._greeting.setStyleSheet(self._greeting_style(px))
+            for _ in range(4):
+                if px != self._greeting_px:
+                    self._apply_greeting_style(px)
+                    hint = self._greeting.sizeHint().width()
+                    self._greeting_hint = hint
+                else:
+                    hint = self._greeting_hint
+                    if hint is None:
+                        hint = self._greeting.sizeHint().width()
+                        self._greeting_hint = hint
+                if hint <= width:
+                    return
+                smaller = max(6, int(px * width / max(1, hint)))
+                if smaller >= px:
+                    return
+                px = smaller
+            if px != self._greeting_px:
+                self._apply_greeting_style(px)
+                self._greeting_hint = self._greeting.sizeHint().width()
+        finally:
+            self._fitting_greeting = False
+
+    def begin_live_resize(self) -> None:
+        """Keep the log's wrapped layout fixed while an edge/window drag resizes it."""
+        self._live_resize = True
+        self._resize_settle.stop()
+        if len(self._rows) >= LIVE_RESIZE_ROWS:
+            self._freeze_for_resize()
+
+    def end_live_resize(self) -> None:
+        self._live_resize = False
+        self._resize_settle.stop()
+        self._thaw_after_resize()
+
+    def _freeze_for_resize(self) -> None:
+        if self._frozen_for_resize:
+            return
+        self._frozen_for_resize = True
+        self.setWidgetResizable(False)
+
+    def _thaw_after_resize(self) -> None:
+        self._resize_settle.stop()
+        if not self._frozen_for_resize:
+            return
+        self._frozen_for_resize = False
+        self.setWidgetResizable(True)
+        self._body.updateGeometry()
+        self._fit_greeting()
 
     def resizeEvent(self, event) -> None:
+        now = time.monotonic()
+        rapid = self._last_resize_at and now - self._last_resize_at < LIVE_RESIZE_GAP_S
+        self._last_resize_at = now
+        if (self._live_resize or rapid) and len(self._rows) >= LIVE_RESIZE_ROWS:
+            self._freeze_for_resize()
+        if self._frozen_for_resize:
+            # With widgetResizable off, QScrollArea moves the viewport without
+            # re-wrapping every row; one reflow happens when resizing settles.
+            super().resizeEvent(event)
+            if not self._live_resize:
+                self._resize_settle.start(int(LIVE_RESIZE_GAP_S * 1000))
+            return
         super().resizeEvent(event)
+        self._fit_greeting()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() not in (QEvent.StyleChange, QEvent.FontChange,
+                                QEvent.ApplicationFontChange):
+            return
+        if self._fitting_greeting or not hasattr(self, "_greeting"):
+            return
+        self._greeting_base_width = None
+        self._greeting_hint = None
         self._fit_greeting()
 
     # stay at the newest line unless the user scrolled up to read older ones

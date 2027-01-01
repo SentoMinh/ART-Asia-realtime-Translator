@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import contextlib
 import logging
 import os
 from pathlib import Path
@@ -489,7 +490,40 @@ LANGUAGES = {"en": "eng_Latn", "vi": "vie_Latn", "zh": "zho_Hans", "yue": "yue_H
              "ja": "jpn_Jpan", "ko": "kor_Hang", "ar": "arb_Arab", "hu": "hun_Latn",
              "th": "tha_Thai"}
 BATCH_ROWS = 8             # sentences x targets per call: a long line stays inside the VRAM reserve
+TRANSLATION_BOOST_S = 10.0  # keep two CPU threads briefly after a translation backlog
 _translation_lock = threading.Lock()
+_contention_lock = threading.Lock()
+_translation_contention_until = 0.0
+
+
+def _note_translation_contention() -> None:
+    """Remember that at least two lines are waiting for the local translation model."""
+    global _translation_contention_until
+    deadline = time.monotonic() + TRANSLATION_BOOST_S
+    with _contention_lock:
+        if deadline > _translation_contention_until:
+            _translation_contention_until = deadline
+
+
+def _translation_threads() -> int:
+    """One thread while keeping up; use the second allowed thread during a backlog.
+
+    An explicit VRCT_CPU_THREADS value wins, so users can force one or two threads."""
+    base = runtime.cpu_threads()
+    if base >= 2 or os.environ.get("VRCT_CPU_THREADS", "").strip():
+        return base
+    with _contention_lock:
+        boosting = time.monotonic() < _translation_contention_until
+    return 2 if boosting else base
+
+
+@contextlib.contextmanager
+def _translation_slot():
+    """Serialize local translation and note when another line has to wait for it."""
+    if _translation_lock.locked():
+        _note_translation_contention()
+    with _translation_lock:
+        yield
 
 
 def _drop_weights(engine) -> bool:
@@ -597,13 +631,14 @@ class LocalTranslator:
         self._model = self._tokenizer = None
         self._lock = _translation_lock
         self._device = "cpu"
+        self._threads = 0
         self._gpu_disabled_reason = ""
         self._gpu_checked_at = 0.0
 
     def prepare(self):
         # The backend invokes this on its worker before the first typed request.
         try:
-            with self._lock:
+            with _translation_slot():
                 if self._model is not None or local_model.missing(self.model_id):
                     return
                 started = time.perf_counter()
@@ -635,10 +670,18 @@ class LocalTranslator:
                               f"only {free} MiB free; preserving game memory")
 
     def _gpu_failed(self, error):
-        if self._device == "cuda" and any(part in str(error).lower() for part in (
-                "out of memory", "out_of_memory", "cuda", "cublas", "cudnn")):
+        message = str(error).lower()
+        native_crash = any(part in message for part in ("access violation", "0xc0000005"))
+        gpu_problem = any(part in message for part in (
+            "out of memory", "out_of_memory", "cuda", "cublas", "cudnn"))
+        if self._device == "cuda" and (gpu_problem or native_crash):
             # Do not retry a failing GPU on every line. The next request loads CPU weights.
             self._disable_gpu(f"GPU inference failed: {error}")
+        elif native_crash:
+            # A native crash can leave llama.cpp's CPU context unusable; reload it next time.
+            _drop_weights(self)
+            logging.getLogger(__name__).warning(
+                "local translation model=%s reset after native error: %s", self.model_id, error)
 
     def _load_ct2(self, kind):
         self._check_gpu_budget()
@@ -701,7 +744,7 @@ class LocalTranslator:
             error.wait = 0
             raise error
         jobs = [(target, sentence) for target in todo for sentence in sentences]
-        with self._lock:
+        with _translation_slot():
             try:
                 self._load()
                 parts = {target: [] for target in todo}
@@ -805,7 +848,7 @@ class LocalHyMTTranslator(LocalTranslator):
     check_generated_output = False
 
     def _hybrid_layers(self, total_layers: int) -> int:
-        """Partial GPU offload for Both: half the layers when VRAM allows, fewer if tight."""
+        """Partial GPU offload for Both: use all layers VRAM allows, keeping one on CPU."""
         if total_layers < 2:
             return 0
         free = gpu_budget.free_vram_mib()
@@ -818,7 +861,7 @@ class LocalHyMTTranslator(LocalTranslator):
         affordable = int(available // (needed / total_layers))
         if affordable < 1:
             return 0
-        return min(max(1, total_layers // 2), affordable, total_layers - 1)
+        return min(affordable, total_layers - 1)
 
     def _gpu_layers(self) -> int:
         """-1 for all GPU layers, 0 for CPU, or a positive partial layer count for Both."""
@@ -852,7 +895,7 @@ class LocalHyMTTranslator(LocalTranslator):
             _prepare_llama_runtime()
             from llama_cpp import Llama
             path = local_model.model_folder(self.model_id) / "model.gguf"
-            threads = runtime.cpu_threads()
+            threads = _translation_threads()
             layers = self._gpu_layers() if not self._gpu_disabled_reason else 0
             try:
                 self._model = Llama(str(path), n_ctx=2048, n_threads=threads, n_threads_batch=threads,
@@ -867,10 +910,34 @@ class LocalHyMTTranslator(LocalTranslator):
                 self._model = Llama(str(path), n_ctx=2048, n_threads=threads, n_threads_batch=threads,
                                     n_gpu_layers=0, verbose=False)
             self._device = "cpu" if layers == 0 else "cuda"
+            self._threads = threads
             self._gpu_checked_at = time.monotonic()
             logging.getLogger(__name__).info(
                 "local translation model=%s device=%s layers=%s threads=%s", self.model_id,
                 self._device, layers, threads)
+
+    def _configure_inference_threads(self) -> int:
+        """Apply the current 1/2-thread budget to an already loaded llama.cpp context."""
+        threads = _translation_threads()
+        if threads == self._threads:
+            return threads
+        ctx = getattr(getattr(self._model, "_ctx", None), "ctx", None)
+        if ctx is not None:
+            try:
+                from llama_cpp import llama_cpp as backend
+                backend.llama_set_n_threads(ctx, threads, threads)
+            except Exception as error:
+                logging.getLogger(__name__).debug(
+                    "local translation model=%s could not change threads: %s", self.model_id, error)
+                return self._threads
+            for holder in (self._model, getattr(self._model, "context_params", None)):
+                if holder is not None:
+                    if hasattr(holder, "n_threads"):
+                        holder.n_threads = threads
+                    if hasattr(holder, "n_threads_batch"):
+                        holder.n_threads_batch = threads
+        self._threads = threads
+        return threads
 
     def _tokens(self, text):
         return self._model.tokenize(text.encode("utf-8"), add_bos=False)
@@ -895,9 +962,10 @@ class LocalHyMTTranslator(LocalTranslator):
             error = TranslateError(problem)
             error.wait = 0
             raise error
-        with self._lock:
+        with _translation_slot():
             try:
                 self._load()
+                self._configure_inference_threads()
                 prompt = self._prompt(text, target, source)
                 if len(self._tokens(prompt)) > 1024:
                     raise ValueError(f"message too long for local {self.label}; split it into shorter messages")

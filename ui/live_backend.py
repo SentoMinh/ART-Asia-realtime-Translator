@@ -676,7 +676,12 @@ class LiveBackend(Backend):
             texts = chatbox_texts if utterance.chatbox_targets else [translation, utterance.translation2]
             outgoing, cut = fit_lines(utterance.original, *texts)
         elif speaker:
-            outgoing, cut = fit_bilingual(translation, utterance.original)
+            if len(chatbox_texts) > 1:
+                outgoing, cut = fit_lines(utterance.original, *chatbox_texts)
+            else:
+                text = chatbox_texts[0] if chatbox_texts else (
+                    "" if utterance.chatbox_targets else translation)
+                outgoing, cut = fit_bilingual(text, utterance.original)
         elif len(utterance.chatbox_targets) > 1:
             original = utterance.original if self.settings.chatbox_original or not chatbox_texts else ""
             outgoing, cut = fit_lines(original, *chatbox_texts)

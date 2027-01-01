@@ -147,6 +147,9 @@ class MainWindow(QWidget):
         self._status = Status("warn", "Starting…", "")
         self._resizing = False
         self._resize_until = 0.0
+        self._fit_width = -1
+        self._fit_height = -1
+        self._header_metrics = None
         i18n.set_lang(settings.ui_lang)
         self.setWindowTitle("VRChat Translator")
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
@@ -350,16 +353,21 @@ class MainWindow(QWidget):
         self.my_lang = LanguagePicker()
         self.their_lang = LanguagePicker(with_auto=True)
         self.translated_to = LanguagePicker()
+        self.chatbox_lang = LanguagePicker(with_auto=True, auto_label="Auto")
         for picker in (self.my_lang, self.their_lang, self.translated_to):
             picker.selection_changed.connect(self._lang_picked)
+        self.chatbox_lang.selection_changed.connect(self._chatbox_lang_picked)
         self._tips.extend([
             (self.my_lang, "Choose up to 3 languages you speak."),
             (self.their_lang, "Choose up to 3 languages they speak, or Auto-detect."),
             (self.translated_to, "Choose up to 3 translation languages to show on the panel."),
+            (self.chatbox_lang, "Send your voice and Auto typed messages in up to 3 languages. "
+                                "Auto-detect follows the last language heard, or English until then."),
         ])
         self.swap_button = self._button("swap", "Swap the two languages", self._swap)
         for text, widget in (("I speak", self.my_lang), ("", self.swap_button),
-                             ("They speak", self.their_lang), ("Translated to", self.translated_to)):
+                             ("They speak", self.their_lang), ("Translated to", self.translated_to),
+                             ("Chatbox languages", self.chatbox_lang)):
             if text:
                 column = QVBoxLayout()
                 column.setSpacing(2)
@@ -650,6 +658,15 @@ class MainWindow(QWidget):
         self.settings.translated_to = self.translated_to.selected_codes()
         self.settings_changed()
 
+    def _chatbox_lang_picked(self, values=None) -> None:
+        values = list(values if values is not None else self.chatbox_lang.selected_codes())
+        if AUTO in values:
+            self.settings.chatbox_follow = True
+        else:
+            self.settings.chatbox_follow = False
+            self.settings.chatbox_custom_languages = values
+        self.settings_changed()
+
     def _send_lang_picked(self, code: str) -> None:
         self.settings.send_lang = code
         self.settings_changed()
@@ -685,7 +702,8 @@ class MainWindow(QWidget):
         self.my_lang.setAccessibleName(tr("I speak"))
         self.their_lang.setAccessibleName(tr("They speak"))
         self.translated_to.setAccessibleName(tr("Translated to"))
-        for picker in (self.my_lang, self.their_lang, self.translated_to):
+        self.chatbox_lang.setAccessibleName(tr("Chatbox languages"))
+        for picker in (self.my_lang, self.their_lang, self.translated_to, self.chatbox_lang):
             picker.retranslate()
         self.input.setPlaceholderText(tr("Type a message — Enter translates and sends it"))
         self.input.setAccessibleName(tr("Message to translate and send"))
@@ -747,6 +765,7 @@ class MainWindow(QWidget):
         self.my_lang.set_selected(s.spoken_languages(True))
         self.their_lang.set_selected(s.spoken_languages(False))
         self.translated_to.set_selected(s.panel_languages())
+        self.chatbox_lang.set_selected([AUTO] if s.chatbox_follow else s.chatbox_custom_languages)
         self.swap_button.setEnabled(AUTO not in s.spoken_languages(False))
         # the background darkness is the only background there is: no boxes behind the rows or
         # the buttons, so at a low setting only the letters show, with a shadow to stay readable
@@ -866,6 +885,9 @@ class MainWindow(QWidget):
                      tr("Choose up to 3 languages they speak, or Auto-detect.")),
             TourStep(self.translated_to, tr("Translated to"),
                      tr("Choose up to 3 languages shown in the subtitles.")),
+            TourStep(self.chatbox_lang, tr("Chatbox languages"),
+                     tr("Send your voice and Auto typed messages in up to 3 languages. Auto-detect "
+                        "follows the last language heard, or English until then.")),
             TourStep(self.more_button, tr("More actions"),
                      tr("Opens a vertical list of tools: move to VRChat, music, voice detector, "
                         "window language, VR and clear chat.")),
@@ -904,14 +926,16 @@ class MainWindow(QWidget):
         dialog.setWindowTitle(tr("What's new in {version}").format(version=__version__))
         layout = QVBoxLayout(dialog)
         for text in (
-            "Local models now include Rumble-2-Flash GPU (FP32) for faster NVIDIA CUDA "
-            "hearing, and CUDA llama.cpp translation when an NVIDIA GPU is available.",
-            "The EXE stays compact: NVIDIA CUDA runtime files and backends download on "
-            "first use with a GPU model; source installs reuse their installed CUDA packages.",
-            "All 1.3.9 features, including Qwen3-ASR 0.6B/1.7B, Fun-ASR-MLT-Nano 2512 and "
-            "Rumble-2-Flash hearing, remain available.",
-            "Local hearing and translation now have separate device selectors: Auto, CPU, GPU, "
-            "plus Both (hybrid layers) for llama.cpp translation models.",
+            "Recognized speech lines are now queued for translation instead of being skipped "
+            "during live conversation.",
+            "Local translation is faster: Both mode uses more available GPU layers, and CPU "
+            "translation briefly uses a second allowed thread when a backlog forms.",
+            "Window resizing stays smooth even with a full chat log, Local Model preset "
+            "descriptions wrap fully, and the translation queue no longer drops delayed lines.",
+            "Chatbox languages is now on the main language row next to Translated to, with "
+            "Auto or up to 3 custom languages for VRChat.",
+            "On the SteamVR wrist panel, tap a source or translated line to copy it, and drag "
+            "anywhere in the chat to scroll up or down.",
         ):
             label = QLabel("• " + tr(text))
             label.setWordWrap(True)
@@ -978,28 +1002,41 @@ class MainWindow(QWidget):
             return
         self._fitting = True
         try:
-            available = self.width()
-            for layout in (self.layout(), self.bars.layout()):
-                margins = layout.contentsMargins()
-                available -= margins.left() + margins.right()
-
-            status = self._header_status.minimumSize().width()
-            buttons = self.title_buttons.minimumSize().width()
-            margins = self._header.contentsMargins()
-            inset = margins.left() + margins.right()
-            gap = self._header.horizontalSpacing()
-            # The style sheet font may arrive after construction, so refresh the reserved width.
-            allowance = self.delay.fontMetrics().horizontalAdvance("99.9 s")
-            if allowance != self._delay_allowance:
-                self._delay_allowance = allowance
-                self.delay.setMinimumWidth(allowance)
-            delay_cost = self._delay_allowance + self._capture_controls.spacing()
-            # Width the capture row needs with no meters and no latency.
-            base = self._capture_controls.minimumSize().width() \
-                - self._meter_width * 2 \
-                - (delay_cost if self._delay_shown else 0)
-            fixed = status + base + buttons + 2 * gap + inset
-            full = fixed + 2 * METER_WIDE + delay_cost
+            metrics = self._header_metrics
+            if metrics is None:
+                margin = 0
+                for layout in (self.layout(), self.bars.layout()):
+                    margins = layout.contentsMargins()
+                    margin += margins.left() + margins.right()
+                status = self._header_status.minimumSize().width()
+                buttons = self.title_buttons.minimumSize().width()
+                margins = self._header.contentsMargins()
+                inset = margins.left() + margins.right()
+                gap = self._header.horizontalSpacing()
+                # The style sheet font may arrive after construction, so refresh the reserved width.
+                allowance = self.delay.fontMetrics().horizontalAdvance("99.9 s")
+                if allowance != self._delay_allowance:
+                    self._delay_allowance = allowance
+                    self.delay.setMinimumWidth(allowance)
+                delay_cost = self._delay_allowance + self._capture_controls.spacing()
+                # Width the capture row needs with no meters and no latency.
+                base = self._capture_controls.minimumSize().width() \
+                    - self._meter_width * 2 \
+                    - (delay_cost if self._delay_shown else 0)
+                fixed = status + base + buttons + 2 * gap + inset
+                full = fixed + 2 * METER_WIDE + delay_cost
+                metrics = (fixed, full, margin)
+                self._header_metrics = metrics
+                # One constant minimum: the window must not resize itself while it is dragged.
+                bar = self._header.parentWidget()
+                minimum_width = fixed + 2 * METER_TIGHT
+                if bar.minimumWidth() != minimum_width:
+                    bar.setMinimumWidth(minimum_width)
+                minimum = self.layout().minimumSize().expandedTo(QSize(*config.MIN_SIZE))
+                if self.minimumSize() != minimum:
+                    self.setMinimumSize(minimum)
+            fixed, full, margin = metrics
+            available = self.width() - margin
 
             shown = available >= full + (0 if self._delay_shown else DELAY_BAND)
             room = available - fixed
@@ -1011,21 +1048,27 @@ class MainWindow(QWidget):
                 self._meter_width = meter
                 self.mic_bar.setFixedWidth(meter)
                 self.speaker_bar.setFixedWidth(meter)
-
-            # One constant minimum: the window must not resize itself while it is dragged.
-            bar = self._header.parentWidget()
-            minimum_width = fixed + 2 * METER_TIGHT
-            if bar.minimumWidth() != minimum_width:
-                bar.setMinimumWidth(minimum_width)
-            minimum = self.layout().minimumSize().expandedTo(QSize(*config.MIN_SIZE))
-            if self.minimumSize() != minimum:
-                self.setMinimumSize(minimum)
+            self._fit_width = self.width()
+            self._fit_height = self.height()
         finally:
             self._fitting = False
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.StyleChange, QEvent.FontChange, QEvent.ApplicationFontChange):
+            if hasattr(self, "_header_metrics"):
+                self._header_metrics = None
+                if hasattr(self, "_backdrop") and not getattr(self, "_fitting", False):
+                    self._fit_header()
 
     def event(self, event):
         result = super().event(event)
         if event.type() == QEvent.LayoutRequest and hasattr(self, "_fitting") and not self._fitting:
+            if (self._header_metrics is not None and self.width() == self._fit_width
+                    and self.height() != self._fit_height):
+                self._fit_height = self.height()
+                return result
+            self._header_metrics = None
             self._fit_header()
         return result
 
@@ -1033,7 +1076,8 @@ class MainWindow(QWidget):
         # Keep auto-hide quiet while an edge is being dragged: hiding the bars would
         # reflow the whole window for a frame.
         self._resize_until = time.monotonic() + RESIZE_GRACE
-        self._fit_header()
+        if self.width() != self._fit_width:
+            self._fit_header()
         super().resizeEvent(event)
 
     def move_to_vrchat(self) -> None:
@@ -1094,9 +1138,15 @@ class MainWindow(QWidget):
         """Follow Windows' own drag loop, which Qt does not report as a mouse press."""
         if message == WM_ENTERSIZEMOVE:
             self._resizing = True
+            begin = getattr(self.log, "begin_live_resize", None)
+            if begin is not None:
+                begin()
         elif message == WM_EXITSIZEMOVE:
             self._resizing = False
             self._resize_until = time.monotonic() + RESIZE_GRACE
+            end = getattr(self.log, "end_live_resize", None)
+            if end is not None:
+                end()
 
     @staticmethod
     def _edge_code(msg) -> int:

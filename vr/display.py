@@ -16,6 +16,7 @@ from .overlay import Lost, WristOverlay
 from .panel import SIZE, WristPanel, cursor_image, rgba
 
 CURSOR_TICK_MS = 8     # 120–125 Hz: the aiming cursor follows the other controller every tick
+LOOK_TICK_MS = 33      # 30 Hz while a look-only panel is hidden: still detects raising the wrist
 IDLE_TICK_MS = 1000   # no poses or pointer to follow while disabled or SteamVR is absent
 RETRY_S = 3.0          # between two tries to join SteamVR
 AFTER_QUIT_S = 15.0    # SteamVR takes a while to close; joining it meanwhile would hold it open
@@ -82,6 +83,7 @@ class WristDisplay(QObject):
         self._engaged_at = None          # when the gaze and the fade last allowed interaction
         self._scrolling = False          # the panel is being scrolled by the thumbstick
         self._scrolled = False           # a scroll wants its frame at the render rate, not at once
+        self._cursor_data: dict[tuple[bool, int], bytes] = {}
         self._diagnostics = Diagnostics() if os.environ.get("VRCT_VR_DIAGNOSTICS") == "1" else None
         panel.changed.connect(self._panel_changed)
         panel.interaction_changed.connect(self._interaction_changed)
@@ -94,7 +96,11 @@ class WristDisplay(QObject):
         self._timer.start(self._tick_interval())
 
     def _tick_interval(self) -> int:
-        return CURSOR_TICK_MS if self.settings.enabled and self.overlay.connected else IDLE_TICK_MS
+        if not (self.settings.enabled and self.overlay.connected):
+            return IDLE_TICK_MS
+        if self.settings.look_only and self._amount <= 0.01 and not self._looking:
+            return LOOK_TICK_MS
+        return CURSOR_TICK_MS
 
     def stop(self) -> None:
         self._timer.stop()
@@ -149,6 +155,12 @@ class WristDisplay(QObject):
     def _cancel_pointer(self, reason: str = "cancel") -> None:
         if self._diagnostics is not None:
             self._diagnostics.loss(reason)
+        active = (self._input_armed or self._pointing_hand is not None
+                  or self._scroll_residual or self._visual_uv is not None
+                  or self._last_hit_at is not None or self._engaged_at is not None
+                  or self.panel.pointer[0] is not None)
+        if not active:
+            return
         self._input_armed = False
         self._pointing_hand = None
         self._scroll_residual = 0.0
@@ -215,7 +227,18 @@ class WristDisplay(QObject):
             self._input_armed = True
         elif holding and not self.panel.pointer[1]:
             self._input_armed = False      # a look-away keeps a press going but never starts one
-        clicked = self.panel.point(uv, held and self._input_armed)
+        bar = self.panel.log.verticalScrollBar()
+        scroll_before = bar.value()
+        self._scrolling = self.panel.drag_scrolling
+        try:
+            clicked = self.panel.point(uv, held and self._input_armed)
+        finally:
+            dragging = self.panel.drag_scrolling
+            self._scrolling = False
+        if dragging and bar.value() != scroll_before:
+            # Dragging text in the log scrolls at the render rate, like the thumbstick, while
+            # still delivering the final position when the trigger is released.
+            self._dirty = self._scrolled = True
         self._visual_uv = self.panel.pointer[0]
         self._last_hit_at = now
         if abs(scroll) > 0.2:
@@ -238,7 +261,12 @@ class WristDisplay(QObject):
     def _send_pointer(self) -> None:
         _, held = self.panel.pointer
         cursor = cursor_image(held)
-        self.overlay.set_pointer(self._visual_uv, rgba(cursor), cursor.width(),
+        key = (held, cursor.width())
+        data = self._cursor_data.get(key)
+        if data is None:
+            data = rgba(cursor)
+            self._cursor_data[key] = data
+        self.overlay.set_pointer(self._visual_uv, data, cursor.width(),
                                  self.settings.opacity / 100 * self._amount)
 
     def _render(self) -> None:

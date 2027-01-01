@@ -39,11 +39,8 @@ FIRST_ID = 1_000_000      # typed lines count from 1: these never collide with t
 # Detector strictness when the window's settings don't say (Settings → Sound has both sliders):
 MIC_THRESHOLD = 0.5       # a microphone is clean: the detector's default is right for it
 SPEAKER_THRESHOLD = 0.7   # game sound has music: stricter
-STALE_S = 10.0            # speech that waited this long is dropped: stay live
 AUDIO_BACKLOG_S = 2.0     # skip capture backlog before spending CPU on voice detection
 MAX_AUDIO_CHUNKS = 128    # bounded even when capture callbacks arrive faster than expected
-MAX_PENDING_SENTENCES = 8
-MAX_PENDING_TRANSLATIONS = 4   # per source, including the translation already running
 REPEAT_S = 15.0           # the same line again within this time is music fooling the model
 REPEAT_MAX_CHARS = 24     # only short loops; a real long sentence may be repeated on purpose
 REPORT_S = 30             # how often the log says how much sound arrived
@@ -55,16 +52,15 @@ RELEASE = "__release_local_hearing__"   # queue marker: drop the local hearing w
 
 
 class _PendingSpeech:
-    """A small priority queue: keep recent speech, reserving control messages and mic priority."""
+    """A priority queue: microphone speech goes before player speech, with control messages first."""
 
-    def __init__(self, limit=MAX_PENDING_SENTENCES):
-        self.limit = limit
+    def __init__(self):
         self._items = []
         self._ready = threading.Condition()
         self._closed = False
 
     def put(self, item):
-        """Never wait for recognition. Return the discarded sentence, if any."""
+        """Never wait for recognition; keep every queued sentence."""
         with self._ready:
             source = item[2]
             if self._closed:
@@ -75,16 +71,9 @@ class _PendingSpeech:
             elif source == RELEASE and any(old[2] == RELEASE and (old[3] or not item[3])
                                            for old in self._items):
                 return None
-            self._items.append(item)
-            speech = [old for old in self._items if old[2] in (MIC, SPEAKER)]
-            discarded = None
-            if len(speech) > self.limit:
-                # Speakers yield to the microphone; within a source, keep the newest sentence.
-                discarded = max(speech, key=lambda old: (old[0], -old[1]))
-                self._items.remove(discarded)
-            heapq.heapify(self._items)
+            heapq.heappush(self._items, item)
             self._ready.notify()
-            return discarded
+            return None
 
     def get(self, block=True, timeout=None):
         with self._ready:
@@ -129,13 +118,11 @@ class SpeechEngine:
             MIC: self._make_segmenter(MIC)}
         self._last_line = {}
         self._announced: dict[str, tuple[str, float]] = {}   # per-stream last unknown-language announcement
-        self._display_only_since: dict[int, float] = {}   # player lines queued as subtitles only
+        self._display_only: set[int] = set()   # player lines queued as subtitles only
         self._missing = ""        # what the chosen hearing engine lacks, when another one stands in
         self._seen = {source: {"seconds": 0.0, "peak": 0.0, "sentences": 0} for source in (SPEAKER, MIC)}
         self._pool: ThreadPoolExecutor | None = None
         self._mic_pool: ThreadPoolExecutor | None = None
-        self._finish_slots = {source: threading.BoundedSemaphore(MAX_PENDING_TRANSLATIONS)
-                              for source in (MIC, SPEAKER)}
         self._threads: list[threading.Thread] = []
         backend.on_game_audio = lambda mono, rate: self._capture(SPEAKER, mono, rate)
         backend.on_app_audio = (lambda capture, name, generation, mono, rate:
@@ -539,11 +526,6 @@ class SpeechEngine:
             return
         settings = self.backend.settings
         waited = self._clock() - segment.speech_end
-        if waited > STALE_S:
-            log.info("dropped a %s sentence that waited %.1f s", source, waited)
-            if source == MIC:
-                self._typing("typing_cancelled")
-            return
         languages = settings.spoken_languages(source == MIC)
         lang = languages[0] if len(languages) == 1 and languages[0] != AUTO else None
         prefer = tuple(code for code in languages if code != AUTO)
@@ -665,6 +647,9 @@ class SpeechEngine:
             target = settings.panel_languages()[0]
         else:
             target = self.backend.speech_target_lang()
+        # Chatbox eligibility is fixed when the line is queued: a player's line that is a
+        # subtitle only now must never reach the chatbox because the toggle was turned on later.
+        display_only = source == SPEAKER and not settings.chatbox_speaker
         line = Utterance(id=next(self._ids), source=source, original=text,
                          mic_generation=segment.mic_generation,
                          capture=segment.capture, capture_generation=segment.capture_generation,
@@ -672,43 +657,33 @@ class SpeechEngine:
                          src_lang="" if expression else heard.lang,
                          dst_lang="" if expression else target,
                          panel_targets=() if expression else tuple(settings.panel_languages()),
-                         chatbox_targets=(() if expression else tuple(
-                             settings.chatbox_languages(self.backend.last_heard)))
-                         if source == MIC else ())
+                         chatbox_targets=(() if expression or display_only else tuple(
+                             settings.chatbox_languages(self.backend.last_heard))))
         if self._stopped.is_set():
             return
-        # Chatbox eligibility is fixed when the line is queued: a player's line that is a
-        # subtitle only now must never reach the chatbox because the toggle was turned on later.
-        display_only = source == SPEAKER and not settings.chatbox_speaker
         pool = self._mic_pool if source == MIC else self._pool
         if pool is not None:
-            slot = self._finish_slots[source]
-            if not slot.acquire(blocking=False):
-                self._skip_translation(line, segment, "Translation skipped to keep up with live speech")
-                return
+            if display_only:
+                self._display_only.add(line.id)
             try:
-                if display_only:
-                    self._display_only_since[line.id] = self._clock()
                 self.backend.utterance.emit(line)          # shown at once, as "translating…"
-                future = pool.submit(self._finish_safely, line, segment, recognition_elapsed)
+                future = pool.submit(self._finish_safely, line, segment)
             except Exception:
-                self._display_only_since.pop(line.id, None)
-                slot.release()
+                self._display_only.discard(line.id)
                 raise
             def completed(done):
-                slot.release()
                 if done.cancelled():
-                    self._display_only_since.pop(line.id, None)
-                    self._skip_translation(line, segment, "Translation cancelled")
+                    self._display_only.discard(line.id)
+                    self._finish_without_translation(line, segment, "Translation cancelled")
             future.add_done_callback(completed)
         else:
             if display_only:
-                self._display_only_since[line.id] = self._clock()
+                self._display_only.add(line.id)
             try:
                 self.backend.utterance.emit(line)
                 self.finish(line, segment)
             finally:
-                self._display_only_since.pop(line.id, None)
+                self._display_only.discard(line.id)
 
     def _announce(self, lang: str, segment: Segment) -> None:
         """Someone speaks a language outside the selected source languages (the hearing
@@ -740,46 +715,30 @@ class SpeechEngine:
 
     # ---- finish: text -> translation -> window / chatbox ---------------------------------
 
-    def _skip_translation(self, line: Utterance, segment: Segment, note: str) -> None:
+    def _finish_without_translation(self, line: Utterance, segment: Segment, note: str) -> None:
         if line.source == MIC:
             self._typing("typing_cancelled")
-        log.info("%s line %d skipped after %d ms since speech ended: %s", line.source, line.id,
+        log.info("%s line %d not translated after %d ms since speech ended: %s", line.source, line.id,
                  (self._clock() - segment.speech_end) * 1000, note)
         self.backend.utterance.emit(dataclasses.replace(
             line, final=True, note=note, latency_ms=int((self._clock() - segment.speech_end) * 1000)))
 
-    def _finish_safely(self, line: Utterance, segment: Segment, recognition_elapsed: float = 0.0) -> None:
-        queued_at = self._display_only_since.get(line.id)
+    def _finish_safely(self, line: Utterance, segment: Segment) -> None:
         try:
             if self._stopped.is_set():
-                self._skip_translation(line, segment, "Translation cancelled")
-                return
-            # A player's display-only subtitle gets its own 10 s after recognition, so slow
-            # cloud recognition does not throw away a line that is still worth reading.
-            # Microphone lines count the 10 s queue wait before and after recognition,
-            # excluding the time spent recognizing the line itself. Speaker lines eligible
-            # for the chatbox when queued keep the end-to-end limit from when the person
-            # stopped talking.
-            if queued_at is not None:
-                waited = self._clock() - queued_at
-            elif line.source == MIC:
-                waited = self._clock() - segment.speech_end - recognition_elapsed
-            else:
-                waited = self._clock() - segment.speech_end
-            if waited > STALE_S:
-                self._skip_translation(line, segment, "Translation skipped after waiting too long")
+                self._finish_without_translation(line, segment, "Translation cancelled")
                 return
             self.finish(line, segment)
         except Exception:
             log.exception("finishing a line failed")
-            self._skip_translation(line, segment, "Translation failed")
+            self._finish_without_translation(line, segment, "Translation failed")
         finally:
-            self._display_only_since.pop(line.id, None)
+            self._display_only.discard(line.id)
 
     def finish(self, line: Utterance, segment: Segment) -> None:
-        display_only = line.id in self._display_only_since
+        display_only = line.id in self._display_only
         if self._stopped.is_set() or not self._line_active(line):
-            self._skip_translation(line, segment, "Translation cancelled")
+            self._finish_without_translation(line, segment, "Translation cancelled")
             return
         started = self._clock()
         line = dataclasses.replace(line, final=True)    # a copy: the window holds the first one
@@ -798,7 +757,7 @@ class SpeechEngine:
             self._translator, line.original, (*line.panel_targets, line.dst_lang, *line.chatbox_targets),
             line.src_lang if line.src_lang in LANGS else "", heard=True, on_result=show_progress)
         if self._stopped.is_set() or not self._line_active(line):
-            self._skip_translation(line, segment, "Translation cancelled")
+            self._finish_without_translation(line, segment, "Translation cancelled")
             return
         line.translation = translations.get(line.dst_lang, "")
         if line.dst_lang == line.src_lang and line.translation == line.original:

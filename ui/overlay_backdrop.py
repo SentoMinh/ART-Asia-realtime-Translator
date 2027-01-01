@@ -20,25 +20,39 @@ class OverlayBackdrop(QWidget):
         self.setAttribute(Qt.WA_QuitOnClose, False)
         overlay.installEventFilter(self)
         overlay.destroyed.connect(self.deleteLater)
+        self._painted_backdrop = None
+        self._restack = False
 
     def eventFilter(self, watched, event):
         if event.type() in (QEvent.Hide, QEvent.Close):
-            self.hide()
+            if self.isVisible():
+                self.hide()
         elif event.type() in (QEvent.Show, QEvent.Move, QEvent.Resize,
                               QEvent.WindowStateChange, QEvent.WindowActivate,
                               QEvent.ZOrderChange):
-            self.sync()
+            self._restack = event.type() in (QEvent.WindowActivate, QEvent.ZOrderChange)
+            try:
+                self.sync()
+            finally:
+                self._restack = False
         return False
 
     def sync(self):
         overlay = self.overlay
         if (not overlay.isVisible() or overlay.isMinimized()
                 or not 0 < overlay.settings.backdrop < CLICK_THROUGH_BELOW):
-            self.hide()
+            if self.isVisible():
+                self.hide()
             return
-        self.setGeometry(overlay.geometry())
-        self.show()
-        if QGuiApplication.platformName() == "windows":
+        geometry = overlay.geometry()
+        geometry_changed = self.geometry() != geometry
+        was_visible = self.isVisible()
+        if geometry_changed:
+            self.setGeometry(geometry)
+        if not was_visible:
+            self.show()
+        if QGuiApplication.platformName() == "windows" and (
+                geometry_changed or not was_visible or self._restack):
             user = ctypes.windll.user32
             user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
             user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
@@ -48,7 +62,10 @@ class OverlayBackdrop(QWidget):
                 # Place directly behind the text, without activation, in physical pixels.
                 user.SetWindowPos(int(self.winId()), int(overlay.winId()), rect.left, rect.top,
                                   rect.right - rect.left, rect.bottom - rect.top, 0x0210)
-        self.update()
+        backdrop = overlay.settings.backdrop
+        if geometry_changed or not was_visible or backdrop != self._painted_backdrop:
+            self._painted_backdrop = backdrop
+            self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)

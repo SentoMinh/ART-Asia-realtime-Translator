@@ -2,6 +2,15 @@
 
 User-facing release highlights. See [CHANGELOG.md](CHANGELOG.md) for implementation details and validation notes.
 
+## What's new in 1.4.1
+
+- **No skipped speech translations:** every recognized line now waits in the translation queue instead of showing `Translation skipped to keep up with live speech` or `Translation skipped after waiting too long`. Microphone priority and chatbox order stay intact.
+- **Faster local translation:** **Both** mode uses all free-VRAM layers it can (up to all but one) instead of stopping at half, and CPU translation briefly uses the second allowed thread during a backlog. A native CPU error resets the local model for the next request.
+- **Smoother window and full preset text:** resize work no longer reflows the whole chat log while dragging, which fixes resize lag that grew over long sessions; the Local Model preset descriptions now wrap fully with scrolling instead of being clipped.
+- **Long VR sessions and wrist controls:** expired chat rows leave the wrist layout immediately, a hidden look-only wrist panel ticks at 30 Hz instead of 125 Hz, and the cursor bytes and render buffer are reused to keep the SteamVR overlay responsive over long sessions. Tap a source or translated line on the wrist panel to copy that line, or drag anywhere in the chat to scroll up or down (raw scrollbar drags stay immediate).
+- **Chatbox languages on the main row:** a fourth picker next to **Translated to** controls the languages sent to VRChat with **Auto** (follow **They speak** / last heard) or up to 3 custom languages. **Add Speaker words** now uses those same Chatbox languages and sends the original once with every selected translation, instead of only the first panel language.
+- **Update notice:** What's new copy updated for 1.4.1 with Chinese and Vietnamese translations.
+
 ## What's new in 1.4.0
 
 - **Rumble-2-Flash GPU (FP32):** a new optional local hearing model runs through the CUDA-enabled sherpa-onnx provider on NVIDIA GPUs and falls back to CPU when CUDA is unavailable. It is ~2.45 GB plus the one-time CUDA runtime; the existing INT8 hearing models stay CPU options.
