@@ -15,13 +15,14 @@
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-10%201809%2B%20%7C%2011%20x64-0078D4?style=flat-square&logo=windows&logoColor=white">
   <img alt="Python 3.12 + Qt" src="https://img.shields.io/badge/Python%203.12-PySide6%20%28Qt%29-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="Local models and offline-capable local mode" src="https://img.shields.io/badge/local%20models-offline--capable-2E7D32?style=flat-square">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square"></a>
 </p>
 
 <p align="center">
   Inspired by <a href="https://github.com/misyaguziya/VRCT">VRCT</a> and <a href="https://github.com/VoiceLinkVR/VRCLS">VRCLS</a>.
 </p>
 
-**Quick navigation:** [Download](#download) · [Features](#features) · [Models](#models-and-services) · [Build](#build-from-source) · [Credits](#credits-and-acknowledgements)
+**Quick navigation:** [Download](#download) · [Features](#features) · [Models](#models-and-services) · [Build](#build-from-source) · [Credits](#credits-and-acknowledgements) · [License](#license)
 
 > **Release status:** the latest published GitHub release is **v1.4.1**. Source is **1.4.1**. The local `dist/1.3.1/` build is older and preserved.
 
@@ -41,6 +42,7 @@
 - [Project layout](#project-layout)
 - [Documentation](#documentation)
 - [Credits and Acknowledgements](#credits-and-acknowledgements)
+- [License](#license)
 
 ---
 
@@ -347,3 +349,13 @@ assets/   icons, VR hand data and native Whisper Vulkan runtime
 ART was greatly inspired by **[VRCT](https://github.com/misyaguziya/VRCT)** and **[VRCLS](https://github.com/VoiceLinkVR/VRCLS)**. Thank you to the authors and contributors of both projects.
 
 ART is an independent project and is not affiliated with, endorsed by, or partnered with VRCT or VRCLS.
+
+---
+
+## License
+
+Copyright (c) 2026-2027 SentoMinh.
+
+ART is licensed under the **[GNU Affero General Public License v3.0](LICENSE)** (AGPL-3.0). You may use, modify and distribute it under those terms; if you distribute a modified version or make a modified version available as a network service, you must provide the corresponding source code under the same license. Commercial use and donations are allowed. See [LICENSE](LICENSE) for the full terms.
+
+Third-party components and bundled assets remain under their own licenses; see existing notices such as [assets/whisper-vulkan/whisper.cpp-LICENSE.txt](assets/whisper-vulkan/whisper.cpp-LICENSE.txt) and [assets/hand/CREDITS.txt](assets/hand/CREDITS.txt).
