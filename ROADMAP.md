@@ -47,5 +47,7 @@ Tracked publicly so they can be picked up later:
 - [#12 Speaker chatbox messages ignore selected Chatbox languages](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/12)
 - [#13 Keep the VR wrist panel smooth during long sessions](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/13)
 - [#14 Add VR tap-to-copy source/translation and drag scrolling](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/14)
+- [#15 Native languages setup](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/15)
+- [#15 Native languages setup](https://github.com/SentoMinh/ART-Asia-realtime-Translator/issues/15)
 
 For 1.4.0, local models include Rumble-2-Flash GPU (FP32) with on-demand CUDA runtime downloads, CUDA llama.cpp translation, per-role Auto/CPU/GPU/Both device selectors and tiered Low/Mid/High presets. Live VRChat, headset, game-FPS and Windows 10 checks are still outstanding (issue #1).

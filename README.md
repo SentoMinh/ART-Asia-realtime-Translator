@@ -1,10 +1,74 @@
-# ART – Asia realtime Translator
+<p align="center">
+  <img src="assets/icon.png" alt="ART – Asia realtime Translator icon" width="128" height="128">
+</p>
+
+<h1 align="center">ART – Asia realtime Translator</h1>
+
+<p align="center">
+  <strong>Realtime speech-to-text, translation, and VRChat chatbox for Windows.</strong><br>
+  Hear other players, translate your voice and typed messages, and send them to the VRChat chatbox — with local models on your PC or your own OpenAI-compatible server.
+</p>
+
+<p align="center">
+  <a href="https://github.com/SentoMinh/ART-Asia-realtime-Translator/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/SentoMinh/ART-Asia-realtime-Translator?style=flat-square&label=release"></a>
+  <img alt="Version 1.4.1" src="https://img.shields.io/badge/version-1.4.1-blue?style=flat-square">
+  <img alt="Windows x64" src="https://img.shields.io/badge/Windows-10%201809%2B%20%7C%2011%20x64-0078D4?style=flat-square&logo=windows&logoColor=white">
+  <img alt="Python 3.12 + Qt" src="https://img.shields.io/badge/Python%203.12-PySide6%20%28Qt%29-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Local models and offline-capable local mode" src="https://img.shields.io/badge/local%20models-offline--capable-2E7D32?style=flat-square">
+</p>
+
+<p align="center">
+  Inspired by <a href="https://github.com/misyaguziya/VRCT">VRCT</a> and <a href="https://github.com/VoiceLinkVR/VRCLS">VRCLS</a>.
+</p>
+
+**Quick navigation:** [Download](#download) · [Features](#features) · [Models](#models-and-services) · [Build](#build-from-source) · [Credits](#credits-and-acknowledgements)
+
+> **Release status:** the latest published GitHub release is **v1.4.1**. Source is **1.4.1**. The local `dist/1.3.1/` build is older and preserved.
+
+---
+
+## Contents
+
+- [Download](#download) — quick start and requirements
+- [Release highlights](#release-highlights)
+- [Features](#features) — what it does and multiple application audio
+- [First-run setup](#first-run-setup)
+- [Main window](#main-window)
+- [Models and services](#models-and-services)
+- [Files and privacy](#files-and-privacy)
+- [Troubleshooting](#troubleshooting)
+- [Build from source](#build-from-source)
+- [Project layout](#project-layout)
+- [Documentation](#documentation)
+- [Credits and Acknowledgements](#credits-and-acknowledgements)
+
+---
+
+## Download
 
 **[Download the latest release](https://github.com/SentoMinh/ART-Asia-realtime-Translator/releases/latest)** · Windows 10 1809+ / Windows 11 · x64
 
-ART is a desktop overlay for VRChat that turns speech into text, translates it, and sends your voice or typed messages to the VRChat chatbox. It can also show subtitles on a SteamVR wrist panel.
+### Quick start
 
-> **Release status:** the latest published GitHub release is **v1.4.1**. Source is **1.4.1**. The local `dist/1.3.1/` build is older and preserved.
+1. Download the EXE or ZIP from the [latest release](https://github.com/SentoMinh/ART-Asia-realtime-Translator/releases/latest). If you use the ZIP, extract it first.
+2. Open `VRChat-Translator-<version>.exe`. Windows SmartScreen may warn because the build is not code-signed: **More info → Run anyway**.
+3. In VRChat, enable **Action Menu → Options → OSC → Enabled**.
+4. Complete the first-run language screen and required setup, then follow the short manual. The manual can be skipped.
+5. Open **Settings (gear)** to choose models, microphone, subtitles and chatbox options.
+
+The VRChat status light and tooltip show whether the game and OSC were found.
+
+### Requirements
+
+- 64-bit Windows 10 version 1809 or newer, or Windows 11.
+- VRChat in desktop mode, windowed or borderless if you want the overlay above the game.
+- A microphone for voice input; VRChat OSC enabled for chatbox messages.
+- The release EXE/ZIP includes Python, Qt and the Microsoft Visual C++ runtime libraries. **No separate setup script is needed.**
+- Local models download on first use. An NVIDIA GPU is optional; the app also runs local models on CPU, and AMD Vulkan Whisper is available on compatible drivers.
+
+---
+
+## Release highlights
 
 **1.4.1** queues every recognized line for translation without skipping, speeds up local translation, smooths window resize with a full log, wraps Local Model preset descriptions fully, adds a **Chatbox languages** picker to the main language row, and improves the SteamVR wrist panel with tap-to-copy text, drag scrolling and smoother long sessions.
 
@@ -24,7 +88,13 @@ ART is a desktop overlay for VRChat that turns speech into text, translates it, 
 
 **1.3.3** adds Windows capture-endpoint mute detection for microphones: while Windows reports the selected endpoint muted, captured frames are discarded before voice detection and the level meter stays empty; unmuting resumes cleanly.
 
-## What it does
+See [UPDATE_LOG.md](UPDATE_LOG.md) for user-facing release highlights and [CHANGELOG.md](CHANGELOG.md) for detailed implementation and validation notes.
+
+---
+
+## Features
+
+### What it does
 
 - **Hears other players** from VRChat, a selected audio output, or several applications (Windows 11) and shows their speech plus translations in a scrolling chat log.
 - **Hears your microphone**, translates what you say, and sends it to the VRChat chatbox.
@@ -32,52 +102,19 @@ ART is a desktop overlay for VRChat that turns speech into text, translates it, 
 - **Mixes a running app's music** into your microphone on Windows 11 with the optional mixer.
 - **Shows the chat log on your wrist** when SteamVR is running: tap a source or translated line to copy it, drag the chat to scroll up or down, and use the wrist quick controls for text size and panel darkness.
 
-## Multiple application audio (source, Windows 11)
+> **Local and offline:** local mode keeps speech-to-text and translation on this PC once the chosen models have been downloaded. Self-hosted services are optional, and app update checks contact GitHub only.
 
-Settings → Sound → **Monitor source** can capture VRChat, one playback device, or up to
-8 running applications. Each selected application is transcribed separately —
-one app's detector state, pause, unknown-language announcements and repeated-line history
-never mixes with another. Subtitle rows show the application name; microphone priority,
-ordered chatbox output, the 144-character limit and the existing shared translation
-budget are unchanged. Application capture and playback-device capture are exclusive.
+### Multiple application audio (source, Windows 11)
 
-Use the speaker button beside a selected application to mute its translation input.
-The application stays selected and its Windows sound keeps playing. Click again to
-resume; the mute choice is saved. The application picker and action buttons use
-separate rows, with scrolling available when the Settings window is very narrow.
+Settings → Sound → **Monitor source** can capture VRChat, one playback device, or up to 8 running applications. Each selected application is transcribed separately — one app's detector state, pause, unknown-language announcements and repeated-line history never mixes with another. Subtitle rows show the application name; microphone priority, ordered chatbox output, the 144-character limit and the existing shared translation budget are unchanged. Application capture and playback-device capture are exclusive.
 
-Choose an application by its executable path, so restarting the app keeps the choice
-without trusting a reused PID (verified with Windows process creation timestamps).
-Overlapping parent/child process trees are deduplicated so a child app is not captured
-twice. Applications must be running and capture process-specifically; otherwise the
-status names the missing app instead of recording all system sound. Process-specific
-capture requires Windows 11, like the music mixer. Calibration works with exactly one
-active application and shows a clear message when several are active.
+Use the speaker button beside a selected application to mute its translation input. The application stays selected and its Windows sound keeps playing. Click again to resume; the mute choice is saved. The application picker and action buttons use separate rows, with scrolling available when the Settings window is very narrow.
 
-This is source behavior. Live application-audio capture quality, Windows 10 and packaged
-builds were not exercised for this change.
+Choose an application by its executable path, so restarting the app keeps the choice without trusting a reused PID (verified with Windows process creation timestamps). Overlapping parent/child process trees are deduplicated so a child app is not captured twice. Applications must be running and capture process-specifically; otherwise the status names the missing app instead of recording all system sound. Process-specific capture requires Windows 11, like the music mixer. Calibration works with exactly one active application and shows a clear message when several are active.
 
-## Updates
+> **Validation caveat:** This is source behavior. Live application-audio capture quality, Windows 10 and packaged builds were not exercised for this change.
 
-See [UPDATE_LOG.md](UPDATE_LOG.md) for user-facing release highlights and [CHANGELOG.md](CHANGELOG.md) for detailed implementation and validation notes.
-
-## Requirements
-
-- 64-bit Windows 10 version 1809 or newer, or Windows 11.
-- VRChat in desktop mode, windowed or borderless if you want the overlay above the game.
-- A microphone for voice input; VRChat OSC enabled for chatbox messages.
-- The release EXE/ZIP includes Python, Qt and the Microsoft Visual C++ runtime libraries. **No separate setup script is needed.**
-- Local models download on first use. An NVIDIA GPU is optional; the app also runs local models on CPU, and AMD Vulkan Whisper is available on compatible drivers.
-
-## Quick start
-
-1. Download the EXE or ZIP from the [latest release](https://github.com/SentoMinh/ART-Asia-realtime-Translator/releases/latest). If you use the ZIP, extract it first.
-2. Open `VRChat-Translator-<version>.exe`. Windows SmartScreen may warn because the build is not code-signed: **More info → Run anyway**.
-3. In VRChat, enable **Action Menu → Options → OSC → Enabled**.
-4. Complete the first-run language screen and required setup, then follow the short manual. The manual can be skipped.
-5. Open **Settings (gear)** to choose models, microphone, subtitles and chatbox options.
-
-The VRChat status light and tooltip show whether the game and OSC were found.
+---
 
 ## First-run setup
 
@@ -102,6 +139,8 @@ Select **Self-hosted** to use an OpenAI-compatible server:
 
 The named service is stored in **Settings → Services/API** with its URL, key and model choices. Changing the model dropdowns updates the saved service.
 
+---
+
 ## Main window
 
 | Control | What it does |
@@ -117,6 +156,8 @@ The named service is stored in **Settings → Services/API** with its URL, key a
 | Minimise / Maximise / Close | Standard window controls. |
 
 The manual does not cover the three window-control buttons, and highlighted controls can be clicked while it is open.
+
+---
 
 ## Models and services
 
@@ -139,10 +180,14 @@ The app's speech and target languages are English, Chinese (Mandarin), Cantonese
 
 Model downloads resume after interruptions, are checked before use, and can be deleted from **Settings → Models**. Hugging Face downloads fall back to HF-Mirror when the original connection fails. Local Qwen models are no longer offered; existing files remain available for cleanup in Settings → Models.
 
-**Local Model dialog:** Open **Settings → Models → Local Model → Set up…**. The dialog has two tabs:
+### Local Model dialog
+
+Open **Settings → Models → Local Model → Set up…**. The dialog has two tabs:
 
 - **Manual:** every local hearing and translation model with its own download, use, and delete controls.
 - **Presets:** ready-made setups for **Low-end PC** (Qwen3-ASR 0.6B + NLLB-200), **Mid-range PC** (Qwen3-ASR 0.6B + Hy-MT3 1.8B; Whisper turbo is the GPU alternate), and **High-end PC** (Rumble-2-Flash GPU FP32 on NVIDIA or Qwen3-ASR 0.6B otherwise + Hy-MT3 7B). Applying a preset selects its models, activates ready ones, and downloads missing ones (including the one-time CUDA runtime on NVIDIA) in the background.
+
+### Local device
 
 **Local device** choices sit beside each model picker under **Settings → Models** (Hearing and Translating separately). Each model offers only the modes its runtime can execute:
 
@@ -153,20 +198,26 @@ Model downloads resume after interruptions, are checked before use, and can be d
 
 Models whose evidence recommends CPU default to CPU; GPU-only models show only GPU and CPU-only models show only CPU. Existing saved `local.device` preferences migrate to both roles. Changing a role's device releases that role's resident weights so the next load uses the new mode.
 
-### Services/API
+### Services / API
 
 Configure one or more OpenAI-compatible domains under **Settings → Services/API** or the first-run online section. Each domain has its own name, URL, key and model choices. **Fetch models** queries `/models`; **Connect** checks the endpoint. API keys are stored in plain text under your Windows profile, not uploaded anywhere except the service you configure.
 
 Hearing and Translating are independent choices. Local mode keeps both steps on this PC. Translation stays within the selected service; there is no silent fallback to another provider.
 
+---
+
 ## Files and privacy
 
-- `%APPDATA%\VRChat-Translator\ui.json` — window, language, audio and model settings.
-- `%APPDATA%\VRChat-Translator\models.json` — service URLs, keys, model choices and fetched model lists in plain text.
-- `%LOCALAPPDATA%\VRChat-Translator\engine.log` — speech, language, translation and timing diagnostics.
-- `%LOCALAPPDATA%\VRChat-Translator\local-model\` — downloaded local model files.
+| Path | Contents |
+|---|---|
+| `%APPDATA%\VRChat-Translator\ui.json` | Window, language, audio and model settings. |
+| `%APPDATA%\VRChat-Translator\models.json` | Service URLs, keys, model choices and fetched model lists in plain text. |
+| `%LOCALAPPDATA%\VRChat-Translator\engine.log` | Speech, language, translation and timing diagnostics. |
+| `%LOCALAPPDATA%\VRChat-Translator\local-model\` | Downloaded local model files. |
 
-Speech and typed text are sent only to the service selected under **Settings → Models**. No provider key is sent to GitHub during update checks.
+> **Privacy:** Speech and typed text are sent only to the service selected under **Settings → Models**. No provider key is sent to GitHub during update checks.
+
+---
 
 ## Troubleshooting
 
@@ -175,6 +226,8 @@ Speech and typed text are sent only to the service selected under **Settings →
 - **No translation:** open `engine.log`; check the selected service, URL/key and model names. Use **Connect** or **Fetch models** in Settings.
 - **Music is silent:** see [Music setup](MUSIC_SETUP.md). Selected-app music requires Windows 11.
 - **Update check cannot reach GitHub:** app updates contact GitHub only; transfer a release manually if GitHub is unreachable.
+
+### Environment overrides
 
 Optional environment overrides:
 
@@ -185,6 +238,8 @@ Optional environment overrides:
 | `VRCT_LOCAL_DEVICE=cpu` | Override the Local device setting (`cpu`, `gpu`, or `auto`). |
 | `VRCT_PROCESS_PRIORITY=normal` | Do not lower the process priority while gaming. |
 | `VRCT_VR_DIAGNOSTICS=1` | Add VR timing/input-loss summaries to `engine.log`. |
+
+---
 
 ## Build from source
 
@@ -213,7 +268,7 @@ uv pip install --python .venv-app\Scripts\python.exe -r requirements.txt `
 #   --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
 ```
 
-`requirements.txt` contains the runtime, local-model, test and packaging dependencies. The Windows wheel for `llama-cpp-python` needs the extra index shown above. For GPU hearing with sherpa-onnx on source installs, replace the PyPI `sherpa-onnx` package with the CUDA 12/cuDNN 9 wheel and install the NVIDIA CUDA runtime wheels (`nvidia-cufft-cu12`, `nvidia-cuda-nvrtc-cu12`, `nvidia-nvjitlink-cu12`). The packaged EXE keeps CPU runtimes and downloads CUDA files on first use with a GPU model.
+`requirements.txt` contains the runtime, local-model, packaging and development dependencies. The Windows wheel for `llama-cpp-python` needs the extra index shown above. For GPU hearing with sherpa-onnx on source installs, replace the PyPI `sherpa-onnx` package with the CUDA 12/cuDNN 9 wheel and install the NVIDIA CUDA runtime wheels (`nvidia-cufft-cu12`, `nvidia-cuda-nvrtc-cu12`, `nvidia-nvjitlink-cu12`). The packaged EXE keeps CPU runtimes and downloads CUDA files on first use with a GPU model.
 
 ### Run
 
@@ -223,17 +278,6 @@ uv pip install --python .venv-app\Scripts\python.exe -r requirements.txt `
 ```
 
 `run_ui.bat` does the same and checks the source updater first; set `VRCT_NO_UPDATE=1` while developing.
-
-### Tests
-
-The automated test suite is kept in the **private development checkout** and is intentionally not published in the public repository. With that checkout:
-
-```powershell
-.venv-app\Scripts\python.exe -m pytest tests
-.venv-app\Scripts\python.exe -m pytest tests/test_ui.py -q
-```
-
-Qt tests set `QT_QPA_PLATFORM=offscreen` themselves. Tests isolate `APPDATA`/`LOCALAPPDATA`, HTTP, audio and model runtimes; do not point them at real credentials or model caches.
 
 ### Build the release
 
@@ -261,14 +305,14 @@ Get-Content "$env:LOCALAPPDATA\VRChat-Translator\selfcheck.txt"
 ### Release checklist
 
 1. Bump `ui/__init__.py` and add a `CHANGELOG.md` entry.
-2. Run the full test suite in the private checkout.
+2. Run the full test suite.
 3. Build the EXE and folder ZIP; pass the validated native mixer directory.
 4. Run the packaged `--selfcheck` with isolated AppData.
 5. Generate `SHA256SUMS.txt` and update README/release notes.
-6. Export committed source with `tools/export_public.py` into a **clean** public checkout. The export excludes tests and other private development files.
+6. Prepare the public source tree from the committed release source, including only public application files.
 7. Commit/tag `v<version>` in the public repository and upload the assets with GitHub Releases.
 
-Never run `tools/export_public.py` against a populated checkout with local files you want to keep: it removes files that are not part of the committed export.
+---
 
 ## Project layout
 
@@ -281,12 +325,13 @@ apo/      optional Windows microphone mixer
 driver/   earlier virtual-microphone prototype (reference only)
 tools/    build, preview, snapshot and release helpers
 assets/   icons, VR hand data and native Whisper Vulkan runtime
-tests/    automated tests (private development checkout only)
 ```
+
+---
 
 ## Documentation
 
-- [UPDATE_LOG.md](UPDATE_LOG.md) - user-facing release highlights by version.
+- [UPDATE_LOG.md](UPDATE_LOG.md) — user-facing release highlights by version.
 - [CHANGELOG.md](CHANGELOG.md) — behavior changes and validation notes.
 - [CODEBASE.md](CODEBASE.md) — developer architecture map.
 - [MUSIC_SETUP.md](MUSIC_SETUP.md) — music routing and compatibility.
@@ -294,3 +339,11 @@ tests/    automated tests (private development checkout only)
 - [LATENCY_REPORT.md](LATENCY_REPORT.md) — timing measurements and limits.
 - [VR_OVERLAY_INVESTIGATION.md](VR_OVERLAY_INVESTIGATION.md) — SteamVR cursor/input findings.
 - [ART Project Guide](ART%20Project%20Guide.md) — full project walkthrough.
+
+---
+
+## Credits and Acknowledgements
+
+ART was greatly inspired by **[VRCT](https://github.com/misyaguziya/VRCT)** and **[VRCLS](https://github.com/VoiceLinkVR/VRCLS)**. Thank you to the authors and contributors of both projects.
+
+ART is an independent project and is not affiliated with, endorsed by, or partnered with VRCT or VRCLS.
